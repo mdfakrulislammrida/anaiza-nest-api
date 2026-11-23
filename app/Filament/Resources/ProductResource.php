@@ -188,6 +188,43 @@ class ProductResource extends Resource
                     ->label('Exclude from product feeds')
                     ->helperText('Keeps this product out of the Google, Meta and TikTok feeds. It stays in the shop.'),
 
+                Forms\Components\Section::make('Pre-order')
+                    ->description('For a product that has not arrived yet. Customers can order it now and pay cash on delivery when it arrives: no advance, no online payment. You mark each order "Ready" yourself when the goods are here, then contact the customer. Nothing is sent automatically.')
+                    ->collapsible()
+                    ->schema([
+                        Forms\Components\Toggle::make('is_preorder')
+                            ->label('Customers can pre-order this product')
+                            ->helperText('Only while its stock is 0. Switch it off when the goods arrive and you have set the stock: the product then sells normally.')
+                            ->live()
+                            ->rules([fn (Get $get, ?Model $record): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get, $record): void {
+                                if (! $value) {
+                                    return;
+                                }
+
+                                if ((int) $get('stock_quantity') > 0 || ($record instanceof Product && $record->variants()->where('stock_quantity', '>', 0)->exists())) {
+                                    $fail('A pre-order product has no stock yet. Set its stock (and its options\' stock) to 0, or switch pre-order off.');
+                                }
+                            }]),
+                        Forms\Components\DatePicker::make('preorder_expected_date')
+                            ->label('Expected around')
+                            ->native(false)
+                            ->displayFormat('j F Y')
+                            ->visible(fn (Get $get): bool => (bool) $get('is_preorder'))
+                            ->helperText('Shown to customers as "Expected around ...". It is a guess, not a promise: you can change it later (orders keep the date they were told).'),
+                        Forms\Components\TextInput::make('preorder_note')
+                            ->label('Short note for customers (optional)')
+                            ->maxLength(200)
+                            ->visible(fn (Get $get): bool => (bool) $get('is_preorder'))
+                            ->helperText('For example "Made to order, packed by hand". Plain words, one sentence.'),
+                        Forms\Components\TextInput::make('preorder_limit')
+                            ->label('Most units that can be pre-ordered (optional)')
+                            ->numeric()
+                            ->minValue(1)
+                            ->visible(fn (Get $get): bool => (bool) $get('is_preorder'))
+                            ->helperText('Leave empty for no limit. Cancelled orders, and orders you mark ready, free their units again.'),
+                    ])
+                    ->columns(1),
+
                 Forms\Components\Section::make('Merchandising')
                     ->collapsible()
                     ->schema([
@@ -412,6 +449,7 @@ class ProductResource extends Resource
                     ->searchable()
                     ->query(fn ($query, array $data) => filled($data['value'] ?? null) ? $query->inCategory((int) $data['value']) : $query),
                 Tables\Filters\TernaryFilter::make('is_active'),
+                Tables\Filters\TernaryFilter::make('is_preorder')->label('Pre-order'),
                 Tables\Filters\TernaryFilter::make('is_new'),
                 Tables\Filters\TernaryFilter::make('is_featured'),
             ])

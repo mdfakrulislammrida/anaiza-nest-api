@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Http\Controllers\FeedController;
+use App\Support\Preorder;
 use App\Support\Pricing;
 use App\Support\Sku;
 use Illuminate\Database\Eloquent\Builder;
@@ -45,6 +46,10 @@ class Product extends Model
         'is_featured',
         'is_active',
         'exclude_from_feeds',
+        'is_preorder',
+        'preorder_expected_date',
+        'preorder_note',
+        'preorder_limit',
     ];
 
     protected function casts(): array
@@ -60,6 +65,9 @@ class Product extends Model
             'is_featured' => 'boolean',
             'is_active' => 'boolean',
             'exclude_from_feeds' => 'boolean',
+            'is_preorder' => 'boolean',
+            'preorder_expected_date' => 'date',
+            'preorder_limit' => 'integer',
         ];
     }
 
@@ -242,6 +250,17 @@ class Product extends Model
         return $query
             ->withCount(['reviews as rating_count' => fn ($reviews) => $reviews->where('status', ProductReview::APPROVED)])
             ->withAvg(['reviews as rating_average' => fn ($reviews) => $reviews->where('status', ProductReview::APPROVED)], 'rating');
+    }
+
+    /**
+     * Adds open_preorder_units to the products being loaded (units pre-ordered and still waiting), so a list can say how many are left without one query for
+     * each product. Read by App\Support\Preorder / the API's preorder_remaining.
+     */
+    public function scopeWithOpenPreorderUnits(Builder $query): Builder
+    {
+        return $query->withSum(['orderItems as open_preorder_units' => fn ($items) => $items
+            ->where('is_preorder', true)
+            ->whereHas('order', fn ($order) => $order->where('status', Preorder::STATUS))], 'quantity');
     }
 
     public function orderItems(): HasMany

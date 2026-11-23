@@ -51,7 +51,8 @@ final class FeedWriter
                 'description' => $item['description'],
                 'link' => $item['link'],
                 'image_link' => $item['image_link'],
-                'availability' => $item['in_stock'] ? 'in_stock' : 'out_of_stock',
+                'availability' => ! empty($item['preorder']) ? 'preorder' : ($item['in_stock'] ? 'in_stock' : 'out_of_stock'),
+                'availability_date' => ! empty($item['preorder']) ? ($item['availability_date'] ?? null) : null,
                 'price' => self::price($item['price']),
                 'sale_price' => $item['sale_price'] !== null ? self::price($item['sale_price']) : null,
                 'condition' => 'new',
@@ -103,7 +104,7 @@ final class FeedWriter
                 'title' => $item['title'],
                 'description' => $item['description'],
                 // Meta: "in stock" and "out of stock", with a space. TikTok uses the same words.
-                'availability' => $item['in_stock'] ? 'in stock' : 'out of stock',
+                'availability' => ! empty($item['preorder']) ? 'preorder' : ($item['in_stock'] ? 'in stock' : 'out of stock'),
                 'condition' => 'new',
                 'price' => self::price($item['price']),
                 'sale_price' => $item['sale_price'] !== null ? self::price($item['sale_price']) : '',

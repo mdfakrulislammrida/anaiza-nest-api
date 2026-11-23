@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\SiteSetting;
+use App\Support\Preorder;
 use App\Support\Pricing;
 use App\Support\Sku;
 use App\Support\Slugs;
@@ -98,7 +99,8 @@ final class FeedBuilder
             return 'No price';
         }
 
-        if ($product->stock_quantity <= 0 && ! $this->site->feeds_include_out_of_stock && ! $this->sellableVariants($product)->contains(fn (ProductVariant $variant): bool => $variant->effective_stock > 0)) {
+        // A pre-order product is for sale (with the availability "preorder"), so it stays in even when sold-out products are left out.
+        if ($product->stock_quantity <= 0 && ! $this->site->feeds_include_out_of_stock && ! Preorder::applies($product) && ! $this->sellableVariants($product)->contains(fn (ProductVariant $variant): bool => $variant->effective_stock > 0)) {
             return 'Out of stock (feeds are set to leave these out)';
         }
 
@@ -182,7 +184,9 @@ final class FeedBuilder
                 continue;
             }
 
-            if ($stock <= 0 && ! $this->site->feeds_include_out_of_stock) {
+            $preorder = Preorder::applies($product, $variant);
+
+            if ($stock <= 0 && ! $this->site->feeds_include_out_of_stock && ! $preorder) {
                 continue;
             }
 
@@ -196,6 +200,9 @@ final class FeedBuilder
                 'id' => $id,
                 'title' => $variant !== null ? FeedText::limit(FeedText::title("{$product->name} - {$variant->name}: {$variant->value}", 1000), self::TITLE_LIMIT) : FeedText::limit($title, self::TITLE_LIMIT),
                 'in_stock' => $stock > 0,
+                // On sale before it has arrived: the feeds say "preorder" (Google also gets the date it is expected, when the owner has set one).
+                'preorder' => $preorder,
+                'availability_date' => $preorder && $product->preorder_expected_date ? $product->preorder_expected_date->format('Y-m-d').'T00:00:00+06:00' : null,
                 'price' => $price,
                 'sale_price' => $hasSale ? (int) $salePrice : null,
                 'image_link' => $images[0] ?? null,

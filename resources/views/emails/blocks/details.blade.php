@@ -1,3 +1,21 @@
+@if ($order->is_preorder)
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;">
+        <tr>
+            <td class="em-text" style="padding:12px 16px;border:1px solid #AD8A50;font-size:15px;line-height:24px;color:#1B2A41;">
+                <strong>This is a pre-order.</strong>
+                @if ($order->preorder_expected_date)
+                    It is expected around {{ $order->preorder_expected_date->format('j F Y') }}; that is our best guess, not a promise.
+                @else
+                    We do not have a date yet.
+                @endif
+                You pay cash on delivery when it arrives. No advance is needed. We will call or message you when it is ready.
+                @if (filled($order->preorder_note))
+                    <br>{{ $order->preorder_note }}
+                @endif
+            </td>
+        </tr>
+    </table>
+@endif
 @php($paymentNote = \App\Support\WalletPayments::message($order->payment_status))
 @php($to = $order->recipient())
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;">

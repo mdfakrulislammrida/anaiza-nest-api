@@ -15,6 +15,9 @@ class OrderItem extends Model
         'product_id',
         'product_name',
         'quantity',
+        // A pre-order line (the product had no stock and was ordered on the pre-order terms), and the date the customer was told at the time.
+        'is_preorder',
+        'preorder_expected_date',
         'price',
         'variant_name',
         'variant_value',
@@ -27,6 +30,8 @@ class OrderItem extends Model
     {
         return [
             'quantity' => 'integer',
+            'is_preorder' => 'boolean',
+            'preorder_expected_date' => 'date',
             'price' => 'integer',
         ];
     }

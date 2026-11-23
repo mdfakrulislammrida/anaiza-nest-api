@@ -21,6 +21,7 @@ use App\Support\Coupons\CouponService;
 use App\Support\DeliveryFeeCalculator;
 use App\Support\Email\TransactionalEmails;
 use App\Support\EmailThumbs;
+use App\Support\Preorder;
 use App\Support\Recovery\CheckoutTracker;
 use App\Support\System\ShopAlerts;
 use App\Support\System\SystemEvents;
@@ -172,10 +173,54 @@ class OrderController extends Controller
                 ->get()
                 ->keyBy('id');
 
+            // Pre-orders. A line is a pre-order when its product is switched to pre-order and it has no stock to sell. Such an order is paid in cash on
+            // delivery, is never mixed with ready-to-ship items, is limited to the units the owner allows (checked here, under the same lock as the stock),
+            // and never touches stock. Everything is decided here, whatever the browser showed.
+            $isPreorderLine = [];
+            $preorderUnits = [];
+            foreach ($request->input('items') as $index => $item) {
+                $product = $products->get($item['product_id']);
+                $variant = ! empty($item['variant_id']) ? $variants->get($item['variant_id']) : null;
+                if ($variant && $variant->product_id !== $product->id) {
+                    $variant = null;
+                }
+                $variant?->setRelation('product', $product);
+
+                $isPreorderLine[$index] = Preorder::applies($product, $variant);
+
+                if ($isPreorderLine[$index]) {
+                    $preorderUnits[$product->id] = ($preorderUnits[$product->id] ?? 0) + (int) $item['quantity'];
+                }
+            }
+
+            $anyPreorder = in_array(true, $isPreorderLine, true);
+
+            if ($anyPreorder && in_array(false, $isPreorderLine, true)) {
+                throw ValidationException::withMessages(['items' => Preorder::MIXED_CART]);
+            }
+
+            if ($anyPreorder && $request->input('payment_method') !== Preorder::PAYMENT) {
+                throw ValidationException::withMessages(['payment_method' => Preorder::COD_ONLY]);
+            }
+
+            foreach ($preorderUnits as $productId => $units) {
+                $remaining = Preorder::remaining($products->get($productId));
+
+                if ($remaining !== null && $units > $remaining) {
+                    $name = $products->get($productId)->name;
+
+                    throw ValidationException::withMessages([
+                        'items' => $remaining === 0 ? "Pre-orders for {$name} are full." : "Only {$remaining} left to pre-order for {$name}.",
+                    ]);
+                }
+            }
+
             $subtotal = 0;
             $itemsToCreate = [];
+            $preorderDates = [];
+            $preorderNote = null;
 
-            foreach ($request->input('items') as $item) {
+            foreach ($request->input('items') as $index => $item) {
                 /** @var Product $product */
                 $product = $products->get($item['product_id']);
 
@@ -193,7 +238,7 @@ class OrderController extends Controller
 
                 $availableStock = $variant?->effective_stock ?? $product->stock_quantity;
 
-                if ($availableStock < $item['quantity']) {
+                if (! $isPreorderLine[$index] && $availableStock < $item['quantity']) {
                     throw ValidationException::withMessages([
                         'items' => "Insufficient stock for {$product->name}.",
                     ]);
@@ -207,6 +252,9 @@ class OrderController extends Controller
                     'product_id' => $product->id,
                     'product_name' => $product->name,
                     'quantity' => $item['quantity'],
+                    'is_preorder' => $isPreorderLine[$index],
+                    // What the customer was told, kept with the line: editing the product later changes nothing here.
+                    'preorder_expected_date' => $isPreorderLine[$index] ? $product->preorder_expected_date?->toDateString() : null,
                     'price' => $price,
                     'variant_name' => $variant?->name,
                     'variant_value' => $variant?->value,
@@ -217,7 +265,13 @@ class OrderController extends Controller
 
                 // A variant with its own stock count is a separate pool from
                 // the product's; one with no override shares the product's.
-                if ($variant && $variant->stock_quantity !== null) {
+                // A pre-order has no stock to take from (it is 0 and must stay 0): stock moves when the owner receives the goods, by hand.
+                if ($isPreorderLine[$index]) {
+                    if ($product->preorder_expected_date) {
+                        $preorderDates[] = $product->preorder_expected_date->toDateString();
+                    }
+                    $preorderNote ??= $product->preorder_note ?: null;
+                } elseif ($variant && $variant->stock_quantity !== null) {
                     $variant->decrement('stock_quantity', $item['quantity']);
                 } else {
                     $product->decrement('stock_quantity', $item['quantity']);
@@ -265,7 +319,11 @@ class OrderController extends Controller
                 'ship_division' => $typed['division'],
                 'ship_district' => $typed['district'],
                 'ship_thana' => $typed['thana'],
-                'status' => 'pending',
+                'status' => $anyPreorder ? Preorder::STATUS : 'pending',
+                'is_preorder' => $anyPreorder,
+                // The latest date of the pre-ordered pieces (the customer waits for all of them), as it was when they ordered.
+                'preorder_expected_date' => $preorderDates === [] ? null : max($preorderDates),
+                'preorder_note' => $preorderNote,
                 'subtotal' => $subtotal,
                 'delivery_fee' => $deliveryFee,
                 'total' => $subtotal - $discount + $deliveryFee,

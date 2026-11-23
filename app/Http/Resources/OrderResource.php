@@ -24,6 +24,10 @@ class OrderResource extends JsonResource
             'is_legacy' => $this->resource->isLegacy(),
             'status' => $this->status,
             // The same words the admin uses ("Pre-order", "Processing"...), so no code ever has to be shown to a customer.
+            // A pre-order: paid on delivery, with the date the customer was told when they ordered ("expected around"), not a promise.
+            'is_preorder' => (bool) $this->is_preorder,
+            'preorder_expected_date' => $this->preorder_expected_date?->toDateString(),
+            'preorder_note' => $this->preorder_note,
             'status_label' => AdminOrderResource::STATUSES[$this->status] ?? ucfirst(str_replace('_', ' ', (string) $this->status)),
             'payment_method' => $this->payment_method,
             // cod, awaiting_verification, verified or failed. The sender number, transaction ID and the

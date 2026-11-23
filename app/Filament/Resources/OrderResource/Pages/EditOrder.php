@@ -7,6 +7,7 @@ use App\Filament\Support\ConversionActions;
 use App\Filament\Support\CourierActions;
 use App\Filament\Support\MobileCards;
 use App\Filament\Support\PaymentActions;
+use App\Filament\Support\PreorderActions;
 use Filament\Actions;
 use Filament\Resources\Pages\EditRecord;
 
@@ -27,6 +28,9 @@ class EditOrder extends EditRecord
         return [
             CourierActions::send(Actions\Action::class)->record($this->record)->after(fn () => $this->refreshFormData(['status'])),
             CourierActions::syncNow(Actions\Action::class)->record($this->record)->after(fn () => $this->refreshFormData(['status'])),
+            PreorderActions::markReady(Actions\Action::class)->record($this->record)->after(fn () => $this->refreshFormData(['status'])),
+            PreorderActions::contact(Actions\Action::class)->record($this->record),
+            PreorderActions::cancel(Actions\Action::class)->record($this->record)->after(fn () => $this->refreshFormData(['status'])),
             PaymentActions::verify(Actions\Action::class)->record($this->record)->after(fn () => $this->refreshPaymentFields()),
             PaymentActions::fail(Actions\Action::class)->record($this->record)->after(fn () => $this->refreshPaymentFields()),
             ConversionActions::resend(Actions\Action::class)->record($this->record),

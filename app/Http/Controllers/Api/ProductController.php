@@ -14,7 +14,10 @@ class ProductController extends Controller
         $products = Product::query()
             ->where('is_active', true)
             ->withRatings()
+            ->withOpenPreorderUnits()
             ->with(['category', 'categories', 'brand', 'images', 'tags', 'labels'])
+            // ?preorder=1: the pre-order products (the switch is on and there is no stock).
+            ->when($request->boolean('preorder'), fn ($query) => $query->where('is_preorder', true)->where('stock_quantity', '<=', 0))
             // A category lists the products that are in it as primary OR extra category, each once (Product::scopeInCategorySlug).
             ->when($request->filled('category'), fn ($query) => $query->inCategorySlug($request->string('category')->toString()))
             ->when($request->filled('brand'), fn ($query) => $query->whereHas(

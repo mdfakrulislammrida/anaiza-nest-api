@@ -273,7 +273,7 @@ final class LandingBlocks
      */
     private static function products(array $data, $shown): ?array
     {
-        $query = Product::query()->where('is_active', true)->withRatings()
+        $query = Product::query()->where('is_active', true)->withRatings()->withOpenPreorderUnits()
             ->with(['category', 'categories', 'brand', 'images', 'variants.image', 'tags', 'labels']);
 
         if (($data['source'] ?? 'hand') === 'category') {

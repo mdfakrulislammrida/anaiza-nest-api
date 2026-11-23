@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Support\HtmlSanitizer;
 use App\Support\MediaUrl;
+use App\Support\Preorder;
 use App\Support\Seo;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -55,6 +56,12 @@ class ProductResource extends JsonResource
             'is_new' => $this->is_new,
             'is_featured' => $this->is_featured,
             'is_active' => $this->is_active,
+            // Pre-order: on while the switch is on and there is no stock to sell. The date and the note are the shop's words for the customer; remaining is how
+            // many more can be pre-ordered (null = no limit). A product that is not a pre-order says false and null for all of it.
+            'is_preorder' => $preorder = Preorder::applies($this->resource),
+            'preorder_expected_date' => $preorder && $this->preorder_expected_date ? $this->preorder_expected_date->toDateString() : null,
+            'preorder_note' => $preorder ? $this->preorder_note : null,
+            'preorder_remaining' => $preorder ? Preorder::remaining($this->resource, isset($this->resource->open_preorder_units) ? (int) $this->resource->open_preorder_units : null) : null,
             'video' => [
                 'url' => $this->video_url,
                 'file' => MediaUrl::resolve($this->video_file),
@@ -109,6 +116,8 @@ class ProductResource extends JsonResource
                 'on_sale' => $variant->on_sale,
                 'discount_percent' => $variant->discount_percent,
                 'stock_quantity' => $variant->effective_stock,
+                // This option can only be pre-ordered: the product is a pre-order and this option has no stock either.
+                'is_preorder' => Preorder::applies($this->resource, $variant),
                 'sku' => $variant->effective_sku,
                 'image' => $variant->image ? [
                     'id' => $variant->image->id,

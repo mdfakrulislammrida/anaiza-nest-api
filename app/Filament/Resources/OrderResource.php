@@ -10,6 +10,7 @@ use App\Filament\Support\CourierActions;
 use App\Filament\Support\MobileCards;
 use App\Filament\Support\PaymentActions;
 use App\Filament\Support\PlacedFilter;
+use App\Filament\Support\PreorderActions;
 use App\Models\BlockedContact;
 use App\Models\CourierSetting;
 use App\Models\Order;
@@ -450,6 +451,11 @@ class OrderResource extends Resource
                 PlacedFilter::make(),
                 Tables\Filters\SelectFilter::make('status')
                     ->options(self::STATUSES),
+                Tables\Filters\TernaryFilter::make('is_preorder')
+                    ->label('Pre-order orders')
+                    ->placeholder('All orders')
+                    ->trueLabel('Pre-orders only')
+                    ->falseLabel('Without pre-orders'),
                 Tables\Filters\SelectFilter::make('origin')
                     ->label('Origin')
                     ->options(['legacy' => 'Legacy (old site)', 'shop' => 'Made on this shop'])
@@ -516,6 +522,8 @@ class OrderResource extends Resource
                     ->url(fn (Order $record): string => route('orders.gift-note', $record))
                     ->openUrlInNewTab()
                     ->visible(fn (Order $record): bool => (bool) $record->is_gift),
+                PreorderActions::markReady(Tables\Actions\Action::class),
+                PreorderActions::contact(Tables\Actions\Action::class),
                 self::whatsappReviewAction(Tables\Actions\Action::class),
                 self::blockPhoneAction(Tables\Actions\Action::class),
             ]))
@@ -534,6 +542,7 @@ class OrderResource extends Resource
                         // Saved one order at a time, so each order's status email fires exactly as it does from its own page.
                         ->action(fn (Collection $records, array $data) => $records->each(fn (Order $order) => $order->update(['status' => $data['status']])))
                         ->deselectRecordsAfterCompletion(),
+                    PreorderActions::markReadyBulk(),
                     CourierActions::bulk(Tables\Actions\BulkAction::class),
                     Tables\Actions\DeleteBulkAction::make(),
                 ]),
