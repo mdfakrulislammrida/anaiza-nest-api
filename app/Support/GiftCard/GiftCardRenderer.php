@@ -192,8 +192,9 @@ final class GiftCardRenderer
             $html .= '<div>'.(trim($line) === '' ? '&nbsp;' : $this->runs($line)).'</div>';
         }
 
+        // "From Name": centred under the message like the rest of the card, a little smaller. Part of the body, so auto-fit counts it.
         if ($from !== null && $from !== '') {
-            $html .= '<div style="font-size: '.$small.'pt; margin-top: 4mm;">'.$this->runs('From: '.$from).'</div>';
+            $html .= '<div style="font-size: '.$small.'pt; margin-top: 4mm;">'.$this->runs('From '.$from).'</div>';
         }
 
         return $html.'</div>';

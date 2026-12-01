@@ -76,11 +76,56 @@ class GiftCardTest extends TestCase
         $this->assertMatchesRegularExpression('#/MediaBox \[0 0 297\.6\d* 419\.5\d*\]#', $bytes);
 
         $text = preg_replace('/\s+/u', ' ', trim($document->getPages()[0]->getText()));
-        $this->assertSame('Happy birthday, Ammu! With all my love, Rafi', $text);
+        // The message, then "From" and the name typed at checkout (the customer's name for an order without one), as the old printed note had.
+        $this->assertSame('Happy birthday, Ammu! With all my love, Rafi From Customer 1', $text);
 
         // The owner's background, unchanged: an image of 1238 x 1747 pixels on the page.
         $this->assertMatchesRegularExpression('#/Width 1238\b#', $bytes);
         $this->assertMatchesRegularExpression('#/Height 1747\b#', $bytes);
+    }
+
+    public function test_the_from_line_is_the_name_typed_at_checkout_and_only_when_there_is_one(): void
+    {
+        $order = $this->order(['ship_name' => 'Subarna Shaha', 'gift_message' => 'Shuvo Janmodin my lovely Didi']);
+        $card = GiftCard::forOrder($order);
+        $this->assertSame('Subarna Shaha', $card->from);
+        $this->assertNull($card->to);
+
+        $text = preg_replace('/\s+/u', ' ', trim($this->pdf(app(GiftCardRenderer::class)->render([$card])['pdf'])->getPages()[0]->getText()));
+        $this->assertSame('Shuvo Janmodin my lovely Didi From Subarna Shaha', $text);
+
+        // No name, no line (and never a "To" line: checkout has no recipient box).
+        $plain = preg_replace('/\s+/u', ' ', trim($this->pdf($this->render('Love you')['pdf'])->getPages()[0]->getText()));
+        $this->assertSame('Love you', $plain);
+        $this->assertStringNotContainsString('To', $plain);
+    }
+
+    public function test_a_long_note_with_a_from_line_still_fits_or_warns_and_keeps_the_name(): void
+    {
+        $renderer = app(GiftCardRenderer::class);
+        $long = str_repeat('Thank you for every cup of tea we shared this year. ', 10);
+
+        $without = $renderer->layout(new GiftCard($long));
+        $with = $renderer->layout(new GiftCard($long, null, 'Subarna Shaha'));
+        // The From line is part of what has to fit: never bigger than without it.
+        $this->assertLessThanOrEqual($without->fontSize, $with->fontSize);
+        $this->assertFalse($with->tooLong);
+
+        $result = $renderer->render([new GiftCard(str_repeat("A line of the note\n", 40), null, 'Subarna Shaha')]);
+        $this->assertTrue($result['layouts'][0]->tooLong);
+        $pages = $this->pdf($result['pdf'])->getPages();
+        $this->assertCount(1, $pages);
+        // When the message is cut, the name is kept.
+        $this->assertStringContainsString('From Subarna Shaha', preg_replace('/\s+/u', ' ', $pages[0]->getText()));
+    }
+
+    public function test_a_bangla_from_name_is_set_in_the_bangla_font(): void
+    {
+        $bytes = app(GiftCardRenderer::class)->render([new GiftCard('Happy birthday!', null, 'সুবর্ণা সাহা')])['pdf'];
+
+        $this->assertStringContainsString('HindSiliguri', $bytes);
+        $this->assertStringContainsString('From', $this->pdf($bytes)->getPages()[0]->getText());
+        $this->assertMatchesRegularExpression('/[\x{0980}-\x{09FF}]/u', $this->pdf($bytes)->getPages()[0]->getText());
     }
 
     public function test_line_breaks_are_kept(): void

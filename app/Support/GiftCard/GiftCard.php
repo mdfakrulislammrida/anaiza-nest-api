@@ -6,7 +6,8 @@ use App\Models\Order;
 
 /**
  * What goes on one gift-note card: the customer's message, exactly as stored, and optional "To" / "From" names.
- * Orders have no recipient or sender field today, so for an order both are null and no To/From line is printed.
+ * For an order, "From" is the name typed in the checkout's "Full name" box (kept on the order as ship_name; the customer's account name for
+ * older orders without one), the same name the old printed note showed. Checkout has no separate sender or recipient box, so there is no "To".
  */
 final class GiftCard
 {
@@ -25,7 +26,13 @@ final class GiftCard
 
         $message = self::clean((string) $order->gift_message);
 
-        return $message === '' ? null : new self($message);
+        if ($message === '') {
+            return null;
+        }
+
+        $from = trim((string) ($order->recipient()['name'] ?? ''));
+
+        return new self($message, null, $from === '' ? null : $from);
     }
 
     /** Same line breaks, no trailing spaces, at most two blank lines in a row; the text itself is never changed. */
