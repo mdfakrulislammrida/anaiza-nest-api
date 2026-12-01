@@ -24,8 +24,10 @@ class CheckGiftCards extends Command
         $rendered = 0;
         $warned = [];
         $failed = [];
+        $withEmoji = 0;
+        $emojiWhole = 0;
 
-        GiftCardActions::scope(Order::query())->orderBy('id')->chunkById(100, function ($orders) use ($renderer, &$rendered, &$warned, &$failed): void {
+        GiftCardActions::scope(Order::query())->orderBy('id')->chunkById(100, function ($orders) use ($renderer, &$rendered, &$warned, &$failed, &$withEmoji, &$emojiWhole): void {
             foreach ($orders as $order) {
                 $card = GiftCard::forOrder($order);
 
@@ -46,10 +48,18 @@ class CheckGiftCards extends Command
                     $rendered++;
                     $layout = $result['layouts'][0];
 
+                    // A note "has emoji" when the card drew one or had to leave a symbol out; it is whole when nothing was left out.
+                    if ($layout->emoji !== [] || $layout->leftOut !== []) {
+                        $withEmoji++;
+                        if ($layout->leftOut === []) {
+                            $emojiWhole++;
+                        }
+                    }
+
                     if ($layout->tooLong) {
                         $warned[] = $order->number().' (too long)';
                     } elseif ($layout->leftOut !== []) {
-                        $warned[] = $order->number().' ('.count($layout->leftOut).' emoji/symbol left out)';
+                        $warned[] = $order->number().' ('.count($layout->leftOut).' symbol(s) left out)';
                     }
                 } catch (\Throwable $e) {
                     $failed[] = $order->number().' ('.$e::class.')';
@@ -60,7 +70,8 @@ class CheckGiftCards extends Command
         });
 
         $this->info("Gift cards made: {$rendered}");
-        $this->line('Not shown whole (too long, or emoji left out): '.count($warned).($warned === [] ? '' : ' -> '.implode(', ', $warned)));
+        $this->line("With emoji: {$withEmoji}, of which every emoji printed: {$emojiWhole}");
+        $this->line('Not shown whole (too long, or a symbol left out): '.count($warned).($warned === [] ? '' : ' -> '.implode(', ', $warned)));
         $this->line('Failed: '.count($failed).($failed === [] ? '' : ' -> '.implode(', ', $failed)));
 
         if ($rendered === 0 && $failed === []) {

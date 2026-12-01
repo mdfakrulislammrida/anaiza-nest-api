@@ -8,13 +8,15 @@ namespace App\Support\GiftCard;
 final class GiftCardLayout
 {
     /**
-     * @param  list<string>  $leftOut  characters the card fonts cannot print (emoji and the like), each listed once
+     * @param  list<string>  $leftOut  characters no card font can print, each listed once
+     * @param  list<string>  $emoji  the emoji the card draws (Noto Emoji), in message order
      */
     public function __construct(
         public readonly float $fontSize,
         public readonly bool $tooLong,
         public readonly string $printedText,
         public readonly array $leftOut = [],
+        public readonly array $emoji = [],
     ) {}
 
     /** A plain sentence for the admin, or null when the card is exactly the customer's message. */

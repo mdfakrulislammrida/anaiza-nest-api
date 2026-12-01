@@ -187,14 +187,63 @@ class GiftCardTest extends TestCase
         $this->assertStringContainsString('<img src=x onerror=alert(1)>', $text);
     }
 
-    public function test_emoji_the_fonts_cannot_print_are_left_out_and_named(): void
+    public function test_emoji_print_in_the_monochrome_emoji_font_with_no_warning(): void
     {
-        $result = $this->render("Eid Mubarak! 🌙\nLove ❤️");
+        $result = $this->render("Shuvo Janmodin my lovely Didi 💗 💗 💗\n❤️ 🎁 ✨ 🎂 🌙");
         $layout = $result['layouts'][0];
 
-        $this->assertSame("Eid Mubarak!\nLove", $layout->printedText);
-        $this->assertSame(['🌙', '❤️'], $layout->leftOut);
-        $this->assertStringContainsString('🌙', (string) $layout->warning());
+        $this->assertSame(['💗', '💗', '💗', '❤', '🎁', '✨', '🎂', '🌙'], $layout->emoji);
+        $this->assertSame([], $layout->leftOut);
+        $this->assertNull($layout->warning());
+        // Every emoji is still in the printed text (the invisible "emoji style" mark after ❤ is dropped, nothing else).
+        $this->assertSame("Shuvo Janmodin my lovely Didi 💗 💗 💗\n❤ 🎁 ✨ 🎂 🌙", $layout->printedText);
+        $this->assertStringContainsString('NotoEmoji', $result['pdf']);
+        $this->assertStringContainsString('Shuvo Janmodin my lovely Didi', $this->pdf($result['pdf'])->getPages()[0]->getText());
+    }
+
+    public function test_emoji_bangla_and_english_in_one_note(): void
+    {
+        $result = $this->render("Happy birthday 🎂\nশুভ জন্মদিন ❤️ ক্ষমা");
+        $layout = $result['layouts'][0];
+
+        $this->assertSame(['🎂', '❤'], $layout->emoji);
+        $this->assertNull($layout->warning());
+        foreach (['Fraunces', 'HindSiliguri', 'NotoEmoji'] as $font) {
+            $this->assertStringContainsString($font, $result['pdf']);
+        }
+        $text = $this->pdf($result['pdf'])->getPages()[0]->getText();
+        $this->assertStringContainsString('Happy birthday', $text);
+        $this->assertStringNotContainsString("\u{09CD}", $text);
+    }
+
+    public function test_emoji_at_the_start_the_end_and_alone(): void
+    {
+        $renderer = app(GiftCardRenderer::class);
+
+        foreach (['🎉Congrats!' => ['🎉'], 'Love you ❤' => ['❤'], '🎁' => ['🎁']] as $message => $expected) {
+            $result = $renderer->render([new GiftCard($message)]);
+            $this->assertSame($expected, $result['layouts'][0]->emoji, $message);
+            $this->assertNull($result['layouts'][0]->warning(), $message);
+            $this->assertSame($message, $result['layouts'][0]->printedText, $message);
+            $this->assertCount(1, $this->pdf($result['pdf'])->getPages());
+        }
+
+        // A card with only an emoji is still a card.
+        $this->admin();
+        $order = $this->order(['gift_message' => '🎁']);
+        $this->get(route('orders.gift-card', $order))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_skin_tones_are_printed_plain_and_symbols_that_cannot_be_drawn_still_warn(): void
+    {
+        $layout = $this->render("Well done 👍🏽\nEid Mubarak 🇧🇩 漢")['layouts'][0];
+
+        // The card is one colour: a skin tone has nothing to show, so the thumb prints plain.
+        $this->assertSame(['👍'], $layout->emoji);
+        // A flag needs a font that joins its two letter-symbols, and the card fonts have no Chinese: both are left out and named.
+        $this->assertSame(['🇧🇩', '漢'], $layout->leftOut);
+        $this->assertSame("Well done 👍\nEid Mubarak", $layout->printedText);
+        $this->assertSame('Left out because the card fonts cannot print them: 🇧🇩 漢.', $layout->warning());
     }
 
     public function test_no_message_means_no_card(): void
@@ -320,11 +369,14 @@ class GiftCardTest extends TestCase
         $ok = $this->order(['gift_message' => self::ENGLISH]);
         $bangla = $this->order(['gift_message' => self::BANGLA]);
         $long = $this->order(['gift_message' => str_repeat("Long line\n", 60)]);
+        $this->order(['gift_message' => 'Shuvo Janmodin my lovely Didi 💗 💗 💗']);
+        $flag = $this->order(['gift_message' => 'Eid Mubarak 🇧🇩 🌙']);
         $this->order(['is_gift' => false, 'gift_message' => null]);
 
         $this->artisan('giftcards:check')
-            ->expectsOutput('Gift cards made: 3')
-            ->expectsOutput('Not shown whole (too long, or emoji left out): 1 -> '.$long->number().' (too long)')
+            ->expectsOutput('Gift cards made: 5')
+            ->expectsOutput('With emoji: 2, of which every emoji printed: 1')
+            ->expectsOutput('Not shown whole (too long, or a symbol left out): 2 -> '.$long->number().' (too long), '.$flag->number().' (1 symbol(s) left out)')
             ->expectsOutput('Failed: 0')
             ->assertSuccessful();
 
