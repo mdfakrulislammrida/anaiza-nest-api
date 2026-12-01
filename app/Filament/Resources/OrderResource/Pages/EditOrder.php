@@ -42,13 +42,7 @@ class EditOrder extends EditRecord
                 ->icon('heroicon-o-arrow-down-tray')
                 ->url(fn (): string => route('orders.invoice', $this->record))
                 ->visible(fn (): bool => ! $this->record->isLegacy()),
-            Actions\Action::make('printGiftNote')
-                ->label('Print gift note')
-                ->icon('heroicon-o-printer')
-                ->url(fn (): string => route('orders.gift-note', $this->record))
-                ->openUrlInNewTab()
-                ->visible(fn (): bool => (bool) $this->record->is_gift),
-            GiftCardActions::download(Actions\Action::class)->record($this->record),
+            GiftCardActions::download(Actions\Action::class)->label('Download card (PDF)')->record($this->record),
             Actions\DeleteAction::make(),
         ];
     }

@@ -25,7 +25,7 @@ Route::get('/admin/upload-placeholder/{name}', [UploadPreviewController::class, 
     ->middleware('web')
     ->name('admin.upload-placeholder');
 
-// The printable gift card for an order. Signed-in admins only; the controller checks the permission.
+// The old "Print gift note" address: now sends to the gift card below. Signed-in admins only; the controller checks the permission.
 Route::get('/admin/orders/{order}/gift-note', GiftNoteController::class)
     ->middleware('web')
     ->name('orders.gift-note');

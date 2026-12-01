@@ -217,7 +217,7 @@ class OrderResource extends Resource
                     ->rows(3)
                     ->maxLength(200)
                     ->live(debounce: 500)
-                    ->helperText(fn (?string $state): string => mb_strlen($state ?? '').'/200 characters. This is what the "Print gift note" button puts on the card.')
+                    ->helperText(fn (?string $state): string => mb_strlen($state ?? '').'/200 characters. This is what the gift card below prints (save the order after changing it).')
                     ->visible(fn (Forms\Get $get): bool => (bool) $get('is_gift'))
                     ->columnSpanFull(),
                 GiftCardActions::section(),
@@ -519,12 +519,6 @@ class OrderResource extends Resource
                 CourierActions::send(Tables\Actions\Action::class),
                 PaymentActions::verify(Tables\Actions\Action::class),
                 PaymentActions::fail(Tables\Actions\Action::class),
-                Tables\Actions\Action::make('printGiftNote')
-                    ->label('Print gift note')
-                    ->icon('heroicon-o-printer')
-                    ->url(fn (Order $record): string => route('orders.gift-note', $record))
-                    ->openUrlInNewTab()
-                    ->visible(fn (Order $record): bool => (bool) $record->is_gift),
                 GiftCardActions::download(Tables\Actions\Action::class),
                 PreorderActions::markReady(Tables\Actions\Action::class),
                 PreorderActions::contact(Tables\Actions\Action::class),

@@ -17,8 +17,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The gift-note card in the admin: the preview on the order page, the download buttons, the "Has gift note" filter and the bulk download.
- * Every card is made from the stored gift message when it is asked for; nothing is written to the order. The existing "Print gift note"
- * (an HTML page printed from the browser) stays as it was.
+ * Every card is made from the stored gift message when it is asked for; nothing is written to the order. The old "Print gift note" page is gone:
+ * its address now sends to the card (GiftNoteController), so the card is the only look a gift note has.
  */
 final class GiftCardActions
 {
@@ -136,15 +136,16 @@ final class GiftCardActions
         $size = null;
 
         try {
-            // How the card lays out depends only on the message, so it is worked out once per message (the message is not the cache key: its hash is).
-            [$size, $warning] = Cache::remember('giftcard-layout:'.hash('sha256', $card->message), now()->addDay(), function () use ($card): array {
+            // How the card lays out depends only on the message and the From name, so it is worked out once per pair (their hash is the key, not the text).
+            $key = 'giftcard-layout:v2:'.hash('sha256', $card->message."\0".$card->from);
+            [$size, $warning] = Cache::remember($key, now()->addDay(), function () use ($card): array {
                 $layout = app(GiftCardRenderer::class)->layout($card);
 
                 return [$layout->fontSize, $layout->warning()];
             });
         } catch (\Throwable $e) {
             Log::warning('Gift card preview could not be laid out.', ['order' => $order->number(), 'error' => $e::class]);
-            $warning = 'The card could not be made just now. Try the download button, or use "Print gift note".';
+            $warning = 'The card could not be made just now. Try the download button again in a moment.';
         }
 
         $src = e(route('orders.gift-card', ['order' => $order]).'#toolbar=0&navpanes=0&view=Fit');

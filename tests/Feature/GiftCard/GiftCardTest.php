@@ -236,14 +236,14 @@ class GiftCardTest extends TestCase
             ->assertCanNotSeeTableRecords([$without])
             ->assertTableActionVisible('downloadGiftCard', $with)
             ->assertTableActionHidden('downloadGiftCard', $without)
-            // The existing HTML "Print gift note" stays.
-            ->assertTableActionVisible('printGiftNote', $with);
+            // The old "Print gift note" button is gone: the card is the only gift note.
+            ->assertTableActionDoesNotExist('printGiftNote');
 
         Livewire::test(EditOrder::class, ['record' => $with->getRouteKey()])
             ->assertSee('Gift note card')
             ->assertSee(route('orders.gift-card', ['order' => $with]), false)
             ->assertActionVisible('downloadGiftCard')
-            ->assertActionVisible('printGiftNote');
+            ->assertActionDoesNotExist('printGiftNote');
 
         Livewire::test(EditOrder::class, ['record' => $without->getRouteKey()])
             ->assertDontSee('Gift note card')

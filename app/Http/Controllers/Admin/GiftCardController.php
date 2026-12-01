@@ -36,7 +36,7 @@ class GiftCardController extends Controller
         } catch (\Throwable $e) {
             // The message itself is never written to the log, only which order and what kind of failure.
             Log::warning('Gift card could not be made.', ['order' => $order->number(), 'error' => $e::class]);
-            abort(500, 'The gift card could not be made. Try again, or use "Print gift note".');
+            abort(500, 'The gift card could not be made. Try again in a moment.');
         }
 
         $name = GiftCardRenderer::filename($order->number());

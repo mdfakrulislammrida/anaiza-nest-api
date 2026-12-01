@@ -118,33 +118,27 @@ class GiftNoteTest extends TestCase
         ], $attributes));
     }
 
-    public function test_the_print_view_shows_the_message_and_sender_and_never_a_price(): void
+    public function test_the_old_print_address_sends_to_the_card(): void
     {
         $this->actingAs(User::factory()->create(['role_id' => null]));
         $order = $this->giftOrder();
 
-        $response = $this->get("/admin/orders/{$order->id}/gift-note")->assertOk();
+        $this->get("/admin/orders/{$order->id}/gift-note")
+            ->assertStatus(302)
+            ->assertRedirect(route('orders.gift-card', $order));
 
-        $response->assertSee('Happy Eid, Ammu.')->assertSee('From Fakrul Islam');
-        foreach (['1450', '1,450', '1530', '1,530', '৳', 'Total', 'Subtotal'] as $forbidden) {
-            $response->assertDontSee($forbidden, false);
-        }
-        $response->assertSee('size: A6', false);
+        // Where it lands: the card PDF, named gift-note-<order number>.pdf, never a price.
+        $card = $this->get(route('orders.gift-card', $order))->assertOk();
+        $card->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringContainsString('gift-note-'.$order->number().'.pdf', (string) $card->headers->get('Content-Disposition'));
     }
 
-    public function test_the_print_view_escapes_the_message(): void
-    {
-        $this->actingAs(User::factory()->create(['role_id' => null]));
-        $order = $this->giftOrder(['gift_message' => '<script>alert(1)</script>']);
-
-        $this->get("/admin/orders/{$order->id}/gift-note")->assertOk()->assertDontSee('<script>alert(1)', false);
-    }
-
-    public function test_the_print_view_needs_a_signed_in_admin_with_the_orders_permission(): void
+    public function test_the_old_print_address_needs_a_signed_in_admin_with_the_orders_permission(): void
     {
         $order = $this->giftOrder();
 
-        $this->get("/admin/orders/{$order->id}/gift-note")->assertRedirect();
+        // Not signed in: the login page, never the card.
+        $this->get("/admin/orders/{$order->id}/gift-note")->assertRedirect(route('filament.admin.auth.login'));
 
         $role = Role::create(['name' => 'Support', 'slug' => 'support', 'permissions' => ['products.manage']]);
         $user = User::factory()->create(['role_id' => $role->id]);
@@ -153,7 +147,7 @@ class GiftNoteTest extends TestCase
 
         $role->update(['permissions' => ['orders.manage']]);
         $this->actingAs($user->fresh());
-        $this->get("/admin/orders/{$order->id}/gift-note")->assertOk();
+        $this->get("/admin/orders/{$order->id}/gift-note")->assertRedirect(route('orders.gift-card', $order));
     }
 
     public function test_an_order_that_is_not_a_gift_has_no_gift_note(): void

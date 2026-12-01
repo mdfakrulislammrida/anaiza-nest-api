@@ -4,17 +4,17 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
-use Illuminate\Contracts\View\View;
+use App\Support\GiftCard\GiftCard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * The printable gift card for an order: the customer's message and their name on one A6 card.
- * It never reads a price, an item or an address. Only signed-in admins who can manage orders see it.
+ * The old "Print gift note" address. It used to show a plain white page; the gift note now has one look only, the Anaiza Nest card, so this address
+ * sends a signed-in admin who can manage orders to that card (gift-note-<order number>.pdf). Bookmarks and old links keep working.
  */
 class GiftNoteController extends Controller
 {
-    public function __invoke(Order $order): View|RedirectResponse
+    public function __invoke(Order $order): RedirectResponse
     {
         $user = Auth::user();
 
@@ -23,11 +23,8 @@ class GiftNoteController extends Controller
         }
 
         abort_unless($user->hasPermission('orders.manage'), 403);
-        abort_unless($order->is_gift, 404);
+        abort_if(GiftCard::forOrder($order) === null, 404, 'This order has no gift message.');
 
-        return view('orders.gift-note', [
-            'message' => trim((string) $order->gift_message),
-            'sender' => $order->recipient()['name'],
-        ]);
+        return redirect()->route('orders.gift-card', $order);
     }
 }

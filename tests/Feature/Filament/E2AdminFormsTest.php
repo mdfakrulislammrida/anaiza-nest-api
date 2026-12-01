@@ -152,7 +152,7 @@ class E2AdminFormsTest extends TestCase
         ]);
 
         Livewire::test(EditOrder::class, ['record' => $order->getRouteKey()])
-            ->assertActionHidden('printGiftNote')
+            ->assertActionHidden('downloadGiftCard')
             ->fillForm(['is_gift' => true, 'gift_message' => 'Happy Eid'])
             ->call('save')
             ->assertHasNoFormErrors();
@@ -160,7 +160,7 @@ class E2AdminFormsTest extends TestCase
         $this->assertTrue($order->refresh()->is_gift);
         $this->assertSame('Happy Eid', $order->gift_message);
 
-        Livewire::test(EditOrder::class, ['record' => $order->getRouteKey()])->assertActionVisible('printGiftNote');
+        Livewire::test(EditOrder::class, ['record' => $order->getRouteKey()])->assertActionVisible('downloadGiftCard');
     }
 
     public function test_the_gift_message_is_limited_to_200_characters_in_the_admin_too(): void
