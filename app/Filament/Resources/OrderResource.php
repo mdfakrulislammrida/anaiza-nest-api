@@ -10,6 +10,7 @@ use App\Filament\Support\CourierActions;
 use App\Filament\Support\MobileCards;
 use App\Filament\Support\PaymentActions;
 use App\Filament\Support\PlacedFilter;
+use App\Filament\Support\GiftCardActions;
 use App\Filament\Support\PreorderActions;
 use App\Models\BlockedContact;
 use App\Models\CourierSetting;
@@ -219,6 +220,7 @@ class OrderResource extends Resource
                     ->helperText(fn (?string $state): string => mb_strlen($state ?? '').'/200 characters. This is what the "Print gift note" button puts on the card.')
                     ->visible(fn (Forms\Get $get): bool => (bool) $get('is_gift'))
                     ->columnSpanFull(),
+                GiftCardActions::section(),
 
                 Forms\Components\Section::make('Marketing Attribution')
                     ->description('Captured from the checkout URL\'s UTM parameters at the time the order was placed -- read-only. Below them: whether the shop\'s server told Meta and TikTok about the sale.')
@@ -451,6 +453,7 @@ class OrderResource extends Resource
                 PlacedFilter::make(),
                 Tables\Filters\SelectFilter::make('status')
                     ->options(self::STATUSES),
+                GiftCardActions::filter(),
                 Tables\Filters\TernaryFilter::make('is_preorder')
                     ->label('Pre-order orders')
                     ->placeholder('All orders')
@@ -522,6 +525,7 @@ class OrderResource extends Resource
                     ->url(fn (Order $record): string => route('orders.gift-note', $record))
                     ->openUrlInNewTab()
                     ->visible(fn (Order $record): bool => (bool) $record->is_gift),
+                GiftCardActions::download(Tables\Actions\Action::class),
                 PreorderActions::markReady(Tables\Actions\Action::class),
                 PreorderActions::contact(Tables\Actions\Action::class),
                 self::whatsappReviewAction(Tables\Actions\Action::class),
@@ -543,6 +547,7 @@ class OrderResource extends Resource
                         ->action(fn (Collection $records, array $data) => $records->each(fn (Order $order) => $order->update(['status' => $data['status']])))
                         ->deselectRecordsAfterCompletion(),
                     PreorderActions::markReadyBulk(),
+                    GiftCardActions::bulk(),
                     CourierActions::bulk(Tables\Actions\BulkAction::class),
                     Tables\Actions\DeleteBulkAction::make(),
                 ]),

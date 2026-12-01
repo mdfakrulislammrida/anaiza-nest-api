@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\GiftCardController;
 use App\Http\Controllers\Admin\GiftNoteController;
 use App\Http\Controllers\Admin\InvoiceController as AdminInvoiceController;
 use App\Http\Controllers\Admin\UploadPreviewController;
@@ -28,6 +29,11 @@ Route::get('/admin/upload-placeholder/{name}', [UploadPreviewController::class, 
 Route::get('/admin/orders/{order}/gift-note', GiftNoteController::class)
     ->middleware('web')
     ->name('orders.gift-note');
+
+// The gift-note card (A6 PDF) for an order. Signed-in admins who can manage orders only; the controller checks the permission.
+Route::get('/admin/orders/{order}/gift-card', GiftCardController::class)
+    ->middleware('web')
+    ->name('orders.gift-card');
 
 // The invoice PDF for an order, for signed-in admins who can manage orders (the controller checks the permission).
 Route::get('/admin/orders/{order}/invoice', AdminInvoiceController::class)

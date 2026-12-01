@@ -149,7 +149,7 @@ class MobileAdminTest extends TestCase
         // mobile-styles.blade.php puts these parts in a phone's order by their place in the form (:nth-child). If a part is added or moved, this fails
         // and the numbers there need to follow.
         $this->assertSame(
-            ['customer_id', 'status', 'placed_on', 'order_times', 'courier_name', 'tracking_number', 'payment_method', 'subtotal', 'shipping_zone_id', 'delivery_fee', 'total', 'discount_amount', 'Section', 'gift_note', 'Section', 'Section', 'is_gift', 'gift_message', 'Section'],
+            ['customer_id', 'status', 'placed_on', 'order_times', 'courier_name', 'tracking_number', 'payment_method', 'subtotal', 'shipping_zone_id', 'delivery_fee', 'total', 'discount_amount', 'Section', 'gift_note', 'Section', 'Section', 'is_gift', 'gift_message', 'Section', 'Section'],
             $names,
         );
 

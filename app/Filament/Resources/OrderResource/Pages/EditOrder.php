@@ -5,6 +5,7 @@ namespace App\Filament\Resources\OrderResource\Pages;
 use App\Filament\Resources\OrderResource;
 use App\Filament\Support\ConversionActions;
 use App\Filament\Support\CourierActions;
+use App\Filament\Support\GiftCardActions;
 use App\Filament\Support\MobileCards;
 use App\Filament\Support\PaymentActions;
 use App\Filament\Support\PreorderActions;
@@ -47,6 +48,7 @@ class EditOrder extends EditRecord
                 ->url(fn (): string => route('orders.gift-note', $this->record))
                 ->openUrlInNewTab()
                 ->visible(fn (): bool => (bool) $this->record->is_gift),
+            GiftCardActions::download(Actions\Action::class)->record($this->record),
             Actions\DeleteAction::make(),
         ];
     }
