@@ -82,6 +82,23 @@ class ConversionApiHasher
         return ['first' => self::text($parts[0] ?? null), 'last' => self::text($parts[1] ?? null)];
     }
 
+    /**
+     * The phone as OpenAI's Conversions API wants it: the same digits as phone() (country code first, no "+", no leading zero), hashed, and only when
+     * they are 8 to 15 digits long (OpenAI refuses the whole event for a number outside that). Null otherwise.
+     */
+    public static function phoneForOpenAi(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $phone) ?? '';
+
+        if ($digits === '') {
+            return null;
+        }
+
+        $digits = str_starts_with($digits, '0') ? '880'.substr($digits, 1) : (str_starts_with($digits, '880') ? $digits : '880'.$digits);
+
+        return strlen($digits) >= 8 && strlen($digits) <= 15 ? hash('sha256', $digits) : null;
+    }
+
     public static function country(?string $code = 'bd'): ?string
     {
         return self::isPlaceholder($code) ? null : hash('sha256', strtolower(trim((string) $code)));

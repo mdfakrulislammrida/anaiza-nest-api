@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Jobs\SendMetaConversionEvent;
+use App\Jobs\SendOpenAiConversionEvent;
 use App\Jobs\SendTikTokConversionEvent;
 use App\Models\ConversionAttempt;
 use App\Models\Order;
@@ -26,12 +27,26 @@ final class ConversionAttempts
     /** @var array<string, string> */
     public const PLATFORMS = ['meta' => 'Meta', 'tiktok' => 'TikTok'];
 
+    /** OpenAI is a platform only while "Send Purchase to OpenAI" is on (see platforms()). */
+    public const OPENAI = ['openai' => 'OpenAI'];
+
     public const RETRY_DELAYS_MINUTES = [10, 30, 120];
 
     public const WINDOW_HOURS = 24;
 
     /** "Send again" cannot be pressed twice in a row: a platform is not tried again within this many seconds of its last try. */
     public const RESEND_PAUSE_SECONDS = 60;
+
+    /**
+     * The platforms the shop's own server reports to right now: Meta and TikTok as always, and OpenAI only while it is switched on. Whether a sale is
+     * finished (its visitor details can be forgotten) and what "Send again" may repeat are worked out over this list.
+     *
+     * @return array<string, string>
+     */
+    public static function platforms(): array
+    {
+        return ConversionEvents::openAiEnabled() ? self::PLATFORMS + self::OPENAI : self::PLATFORMS;
+    }
 
     public static function latest(Order $order, string $platform): ?ConversionAttempt
     {
@@ -97,7 +112,7 @@ final class ConversionAttempts
     public static function state(Order $order, string $platform): array
     {
         $latest = self::latest($order, $platform);
-        $name = self::PLATFORMS[$platform] ?? $platform;
+        $name = (self::PLATFORMS + self::OPENAI)[$platform] ?? $platform;
 
         if ($latest === null) {
             return ['state' => 'none', 'label' => "{$name} Purchase: not sent", 'attempt' => 0, 'next' => null, 'error' => null];
@@ -107,6 +122,8 @@ final class ConversionAttempts
 
         return match ($latest->status) {
             'sent' => ['state' => 'sent', 'label' => "{$name} Purchase: sent, ".$when($latest->created_at).($latest->attempt > 1 ? " (try {$latest->attempt})" : ''), 'attempt' => $latest->attempt, 'next' => null, 'error' => null],
+            // Test mode: OpenAI only checked the event. It is not a sale there, and it can still be sent for real.
+            'validated' => ['state' => 'validated', 'label' => "{$name} Purchase: checked only (test mode), not counted, ".$when($latest->created_at), 'attempt' => $latest->attempt, 'next' => null, 'error' => null],
             'skipped' => ['state' => 'skipped', 'label' => "{$name} Purchase: not sent ({$latest->error})", 'attempt' => $latest->attempt, 'next' => null, 'error' => $latest->error],
             default => $latest->retryable && $latest->next_retry_at !== null
                 ? ['state' => 'retrying', 'label' => "{$name} Purchase: retrying ({$latest->error})".($latest->next_retry_at ? ', next try '.$when($latest->next_retry_at) : ''), 'attempt' => $latest->attempt, 'next' => $latest->next_retry_at, 'error' => $latest->error]
@@ -121,8 +138,8 @@ final class ConversionAttempts
             return false;
         }
 
-        foreach (array_keys(self::PLATFORMS) as $platform) {
-            if (in_array(self::state($order, $platform)['state'], ['failed', 'skipped'], true)) {
+        foreach (array_keys(self::platforms()) as $platform) {
+            if (in_array(self::state($order, $platform)['state'], ['failed', 'skipped', 'validated'], true)) {
                 return true;
             }
         }
@@ -149,17 +166,20 @@ final class ConversionAttempts
                 return ['ok' => false, 'message' => 'Nothing to send again: the sale has been sent, or this order may not be reported.'];
             }
 
-            if (blank($order->client_user_agent)) {
+            // Meta and TikTok refuse a sale without the visitor's browser. OpenAI is not sent it, so an order that only OpenAI is waiting for does not need it.
+            $needsBrowser = collect(array_keys(self::platforms()))->contains(fn (string $platform): bool => $platform !== 'openai' && in_array(self::latest($order, $platform)?->status, ['failed', 'skipped'], true));
+
+            if ($needsBrowser && blank($order->client_user_agent)) {
                 return ['ok' => false, 'message' => 'The visitor\'s browser details were erased (they are kept 24 hours after a failed send), so Meta would refuse it now.'];
             }
 
             $sent = [];
             $waiting = false;
 
-            foreach (self::PLATFORMS as $platform => $name) {
+            foreach (self::platforms() as $platform => $name) {
                 $latest = self::latest($order, $platform);
 
-                if ($latest === null || ! in_array($latest->status, ['failed', 'skipped'], true)) {
+                if ($latest === null || ! in_array($latest->status, ['failed', 'skipped', 'validated'], true)) {
                     continue;
                 }
 
@@ -188,9 +208,11 @@ final class ConversionAttempts
     /** Sends one platform's Purchase now, in this request, as the given kind of try. The job never throws and writes the try down itself. */
     public static function run(string $platform, Order $order, ?int $eventTime, string $trigger): void
     {
-        $job = $platform === 'meta'
-            ? new SendMetaConversionEvent($order, null, null, $eventTime, $trigger)
-            : new SendTikTokConversionEvent($order, null, null, $eventTime, $trigger);
+        $job = match ($platform) {
+            'meta' => new SendMetaConversionEvent($order, null, null, $eventTime, $trigger),
+            'openai' => new SendOpenAiConversionEvent($order, null, null, $eventTime, $trigger),
+            default => new SendTikTokConversionEvent($order, null, null, $eventTime, $trigger),
+        };
 
         $job->handle();
     }
@@ -236,7 +258,7 @@ final class ConversionAttempts
 
             if ($tooOld || $notAllowed) {
                 $summary['gave_up']++;
-                SystemEvents::record('capi_failed', ((self::PLATFORMS[$row->platform] ?? $row->platform)." Purchase for order #{$order->id}: not tried again ".($tooOld ? '(older than 24 hours)' : '(the visitor may no longer be reported)').". Last error: {$row->error}"));
+                SystemEvents::record('capi_failed', (((self::PLATFORMS + self::OPENAI)[$row->platform] ?? $row->platform)." Purchase for order #{$order->id}: not tried again ".($tooOld ? '(older than 24 hours)' : '(the visitor may no longer be reported)').". Last error: {$row->error}"));
 
                 continue;
             }

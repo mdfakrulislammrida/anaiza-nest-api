@@ -79,6 +79,9 @@ class Order extends Model
         'fbp',
         'fbc',
         'external_id',
+        'oppref',
+        'obref',
+        'source_url',
     ];
 
     protected function casts(): array

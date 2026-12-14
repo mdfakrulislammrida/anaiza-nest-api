@@ -10,7 +10,7 @@ class MarketingSetting extends Model
     use HasSecretHints;
 
     /** The fields that hold a secret: encrypted at rest, blank in the admin form, kept when left blank on save. */
-    public const SECRET_FIELDS = ['meta_capi_access_token', 'tiktok_events_api_access_token'];
+    public const SECRET_FIELDS = ['meta_capi_access_token', 'tiktok_events_api_access_token', 'openai_capi_access_token'];
 
     protected $fillable = [
         'gtm_container_id',
@@ -24,6 +24,10 @@ class MarketingSetting extends Model
         'tiktok_events_api_access_token',
         'meta_test_event_code',
         'tiktok_test_event_code',
+        'openai_pixel_id',
+        'openai_capi_access_token',
+        'openai_capi_enabled',
+        'openai_validate_only',
     ];
 
     /** Never serialised with its secrets, whatever calls toArray() or toJson() on it (the admin form is filled from toArray()). */
@@ -33,6 +37,9 @@ class MarketingSetting extends Model
     protected $attributes = [
         'meta_capi_enabled' => true,
         'tiktok_events_enabled' => true,
+        // OpenAI is off until the owner turns it on, and starts in test mode.
+        'openai_capi_enabled' => false,
+        'openai_validate_only' => true,
     ];
 
     /** What is wrong with a server container address, in plain words, or null when it is fine (or empty). */
@@ -66,6 +73,9 @@ class MarketingSetting extends Model
             'tiktok_events_api_access_token' => 'encrypted',
             'meta_capi_enabled' => 'boolean',
             'tiktok_events_enabled' => 'boolean',
+            'openai_capi_access_token' => 'encrypted',
+            'openai_capi_enabled' => 'boolean',
+            'openai_validate_only' => 'boolean',
         ];
     }
 }

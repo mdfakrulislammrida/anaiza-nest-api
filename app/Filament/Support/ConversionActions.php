@@ -17,7 +17,7 @@ use Illuminate\Support\HtmlString;
  */
 final class ConversionActions
 {
-    private const COLORS = ['sent' => '#15803d', 'retrying' => '#b45309', 'failed' => '#b91c1c', 'skipped' => '#6b7280', 'none' => '#6b7280'];
+    private const COLORS = ['sent' => '#15803d', 'retrying' => '#b45309', 'failed' => '#b91c1c', 'skipped' => '#6b7280', 'none' => '#6b7280', 'validated' => '#6b7280'];
 
     /** One plain line per platform: "Meta Purchase: sent / failed (reason) / retrying". */
     public static function summary(?Order $order): HtmlString
@@ -28,10 +28,10 @@ final class ConversionActions
 
         $html = '';
 
-        foreach (ConversionAttempts::PLATFORMS as $platform => $name) {
+        foreach (ConversionAttempts::platforms() as $platform => $name) {
             $state = ConversionAttempts::state($order, $platform);
 
-            // TikTok is mentioned only when something was tried for it: most shops do not use it.
+            // TikTok and OpenAI are mentioned only when something was tried for them: most shops do not use them.
             if ($state['state'] === 'none' && $platform !== 'meta') {
                 continue;
             }
@@ -50,7 +50,7 @@ final class ConversionActions
             return false;
         }
 
-        foreach (array_keys(ConversionAttempts::PLATFORMS) as $platform) {
+        foreach (array_keys(ConversionAttempts::platforms()) as $platform) {
             if (in_array(ConversionAttempts::state($order, $platform)['state'], ['failed', 'retrying'], true)) {
                 return true;
             }

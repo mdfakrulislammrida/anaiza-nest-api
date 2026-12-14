@@ -46,6 +46,11 @@ return [
 
     // Meta's Graph API version for the Conversions API (Purchase and the admin's test event). Meta retires a version about two years after its release:
     // raise it here, in the .env, when Events Manager says the version is old.
+    // OpenAI Ads' Conversions API address (changed only for a test; the shop's own value is the default).
+    'openai_ads' => [
+        'endpoint' => env('OPENAI_ADS_ENDPOINT') ?: 'https://bzr.openai.com/v1/events',
+    ],
+
     'meta' => [
         'graph_version' => env('META_GRAPH_VERSION') ?: 'v25.0',
     ],

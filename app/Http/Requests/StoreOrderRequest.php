@@ -8,6 +8,7 @@ use App\Models\PaymentSetting;
 use App\Models\SiteSetting;
 use App\Support\Contact;
 use App\Support\MatchData;
+use App\Support\OpenAiAttribution;
 use App\Support\WalletPayments;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -40,6 +41,10 @@ class StoreOrderRequest extends FormRequest
             'fbp' => MatchData::fbp($this->input('fbp')),
             'fbc' => MatchData::fbc($this->input('fbc')),
             'external_id' => MatchData::externalId($this->input('external_id')),
+            // OpenAI Ads: cleaned, and dropped when unusable (see OpenAiAttribution).
+            'oppref' => OpenAiAttribution::oppref($this->input('oppref')),
+            'obref' => OpenAiAttribution::obref($this->input('obref')),
+            'source_url' => OpenAiAttribution::sourceUrl($this->input('source_url')),
         ]);
     }
 
@@ -157,6 +162,10 @@ class StoreOrderRequest extends FormRequest
             'fbp' => ['nullable', 'string', 'max:100'],
             'fbc' => ['nullable', 'string', 'max:255'],
             'external_id' => ['nullable', 'string', 'size:64'],
+            // OpenAI Ads: the ad click, the browser reference and the shop page the order came from. Kept only; nothing sends them yet.
+            'oppref' => ['nullable', 'string', 'max:'.OpenAiAttribution::OPPREF_MAX],
+            'obref' => ['nullable', 'string', 'max:'.OpenAiAttribution::OBREF_MAX],
+            'source_url' => ['nullable', 'string', 'max:'.OpenAiAttribution::SOURCE_URL_MAX],
             // The landing page the order was placed from (its slug). Never fails an order: an unknown one is ignored.
             'landing_page' => ['nullable', 'string', 'max:160'],
             // A coupon code (checked again here, on the server, whatever the browser showed), the browser's checkout session,

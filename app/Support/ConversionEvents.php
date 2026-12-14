@@ -3,8 +3,10 @@
 namespace App\Support;
 
 use App\Jobs\SendMetaConversionEvent;
+use App\Jobs\SendOpenAiConversionEvent;
 use App\Jobs\SendTikTokConversionEvent;
 use App\Models\CookieConsentSetting;
+use App\Models\MarketingSetting;
 use App\Models\Order;
 
 /**
@@ -47,6 +49,20 @@ final class ConversionEvents
 
         SendMetaConversionEvent::dispatchAfterResponse($order, $ip, $userAgent);
         SendTikTokConversionEvent::dispatchAfterResponse($order, $ip, $userAgent);
+
+        if (self::openAiEnabled()) {
+            SendOpenAiConversionEvent::dispatchAfterResponse($order, $ip, $userAgent);
+        }
+    }
+
+    /** Whether "Send Purchase to OpenAI" is switched on in Marketing Settings (off unless the owner turns it on). */
+    public static function openAiEnabled(): bool
+    {
+        try {
+            return (bool) MarketingSetting::query()->value('openai_capi_enabled');
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**
@@ -83,6 +99,10 @@ final class ConversionEvents
         SendMetaConversionEvent::dispatchAfterResponse($order, $order->client_ip, $order->client_user_agent, $eventTime);
         SendTikTokConversionEvent::dispatchAfterResponse($order, $order->client_ip, $order->client_user_agent, $eventTime);
 
+        if (self::openAiEnabled()) {
+            SendOpenAiConversionEvent::dispatchAfterResponse($order, $order->client_ip, $order->client_user_agent, $eventTime);
+        }
+
         return true;
     }
 
@@ -93,7 +113,7 @@ final class ConversionEvents
      */
     public static function settle(Order $order): void
     {
-        foreach (array_keys(ConversionAttempts::PLATFORMS) as $platform) {
+        foreach (array_keys(ConversionAttempts::platforms()) as $platform) {
             if (in_array(ConversionAttempts::state($order, $platform)['state'], ['none', 'retrying', 'failed'], true)) {
                 return;
             }

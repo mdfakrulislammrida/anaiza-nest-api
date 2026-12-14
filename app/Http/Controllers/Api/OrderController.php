@@ -21,6 +21,7 @@ use App\Support\Coupons\CouponService;
 use App\Support\DeliveryFeeCalculator;
 use App\Support\Email\TransactionalEmails;
 use App\Support\EmailThumbs;
+use App\Support\OpenAiAttribution;
 use App\Support\Preorder;
 use App\Support\Recovery\CheckoutTracker;
 use App\Support\System\ShopAlerts;
@@ -343,6 +344,10 @@ class OrderController extends Controller
                 'client_user_agent' => $this->keepsVisitorDetails($request) ? mb_substr((string) $request->userAgent(), 0, 500) : null,
                 'fbp' => $this->keepsVisitorDetails($request) ? $request->input('fbp') : null,
                 'external_id' => $this->keepsVisitorDetails($request) ? $request->input('external_id') : null,
+                // OpenAI Ads. The two references only when the visitor allowed marketing; the page address is kept either way, without click ids when not.
+                'oppref' => $request->boolean('marketing_consent') ? $request->input('oppref') : null,
+                'obref' => $request->boolean('marketing_consent') ? $request->input('obref') : null,
+                'source_url' => $request->boolean('marketing_consent') ? $request->input('source_url') : OpenAiAttribution::withoutClickIds($request->input('source_url')),
                 'is_gift' => $request->boolean('is_gift'),
                 'gift_message' => $request->boolean('is_gift') ? (trim((string) $request->input('gift_message')) ?: null) : null,
                 'utm_source' => $fromRecovery ? 'cart_recovery' : $request->input('utm_source'),

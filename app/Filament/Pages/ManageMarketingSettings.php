@@ -118,6 +118,33 @@ class ManageMarketingSettings extends Page implements HasForms
                     ])
                     ->columns(2),
 
+                Section::make('OpenAI Ads')
+                    ->description('Saved here for later: the shop does not send anything to OpenAI yet, whatever these say. The token is stored encrypted, never shown again once saved and never sent to the storefront. Leave it blank to keep the saved one.')
+                    ->schema([
+                        TextInput::make('openai_pixel_id')
+                            ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? trim($state) : null)
+                            ->label('OpenAI Pixel ID')
+                            ->maxLength(100),
+                        TextInput::make('openai_capi_access_token')
+                            ->label('OpenAI Conversions API Access Token')
+                            ->password()
+                            ->revealable()
+                            ->autocomplete('new-password')
+                            ->placeholder(fn (): string => $this->savedPlaceholder('openai_capi_access_token'))
+                            ->helperText(fn (): string => $this->savedHelp('openai_capi_access_token', 'From your OpenAI Ads account.'))
+                            ->suffixAction($this->clearAction('openai_capi_access_token', 'clearOpenAiToken', 'OpenAI'))
+                            ->maxLength(2000),
+                        Toggle::make('openai_capi_enabled')
+                            ->label('Send Purchase to OpenAI from Laravel')
+                            ->default(false)
+                            ->helperText('Not working yet: sending is not built. Leave it OFF.'),
+                        Toggle::make('openai_validate_only')
+                            ->label('Test mode (validate only)')
+                            ->default(true)
+                            ->helperText('When sending is built, ON means OpenAI only checks the event and does not count it.'),
+                    ])
+                    ->columns(2),
+
                 Section::make('Test event codes')
                     ->description('Optional. While one is filled in, the matching server-side Purchase event also carries it, so it appears under Test events in that platform. Remove the code once you have finished testing: events sent with a test code are not counted for real.')
                     ->schema([
