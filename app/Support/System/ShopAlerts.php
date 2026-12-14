@@ -10,8 +10,8 @@ use App\Models\ProductVariant;
 use App\Models\SiteSetting;
 use App\Support\Dhaka;
 use App\Support\Email\TransactionalEmails;
+use App\Support\OrderConfirmationWhatsApp;
 use App\Support\WalletPayments;
-use App\Support\WhatsApp;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -91,11 +91,7 @@ final class ShopAlerts
         }
 
         $links = [];
-        $name = trim((string) ($to['name'] ?? ''));
-        $chat = WhatsApp::link(
-            $to['phone'] ?? null,
-            'Hello'.($name !== '' ? " {$name}" : '').", this is Anaiza Nest. We have your order #{$order->id} ({$total}). May we confirm the order Sir",
-        );
+        $chat = OrderConfirmationWhatsApp::link($order);
 
         if ($chat !== null) {
             $links['Confirm with the customer on WhatsApp'] = $chat;

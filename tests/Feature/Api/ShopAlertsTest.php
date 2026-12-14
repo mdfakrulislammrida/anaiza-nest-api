@@ -84,7 +84,7 @@ class ShopAlertsTest extends TestCase
         });
     }
 
-    public function test_the_whatsapp_message_ends_with_the_owners_words_and_the_link_is_encoded(): void
+    public function test_the_whatsapp_message_is_the_owners_words_and_the_link_is_encoded(): void
     {
         SiteSetting::query()->update(['alert_email' => 'owner@example.com']);
 
@@ -94,13 +94,14 @@ class ShopAlertsTest extends TestCase
             $link = $mail->links['Confirm with the customer on WhatsApp'];
             $text = urldecode(substr($link, strpos($link, '?text=') + 6));
 
-            $this->assertStringEndsWith('May we confirm the order Sir', $text, 'the last line, exactly, with nothing added');
-            $this->assertStringNotContainsString('May we confirm the address and a good time for delivery', $text);
-            $this->assertStringStartsWith('Hello Nusrat Jahan, this is Anaiza Nest. We have your order #'.$id.' (', $text, 'the rest of the message is as it was');
-            // Fully encoded: no raw space, no raw "#", and it ends with the encoded sentence.
+            $this->assertStringStartsWith("*Hello Nusrat Jahan, this is Anaiza Nest.*\n\nWe have received your order #{$id} (৳", $text);
+            $this->assertStringContainsString('*May we confirm this order for you?*', $text);
+            $this->assertStringEndsWith('Thank you for your understanding, and for trusting us.', $text, 'the last line, exactly, with nothing added');
+            $this->assertStringNotContainsString('Sir', $text);
+            // Fully encoded: no raw space, no raw "#", new lines as %0A.
             $this->assertStringNotContainsString(' ', $link);
             $this->assertStringNotContainsString('#', $link);
-            $this->assertStringEndsWith('May%20we%20confirm%20the%20order%20Sir', $link);
+            $this->assertStringContainsString('%0A%0A', $link);
 
             return true;
         });
