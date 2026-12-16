@@ -119,7 +119,7 @@ class ManageMarketingSettings extends Page implements HasForms
                     ->columns(2),
 
                 Section::make('OpenAI Ads')
-                    ->description('Saved here for later: the shop does not send anything to OpenAI yet, whatever these say. The token is stored encrypted, never shown again once saved and never sent to the storefront. Leave it blank to keep the saved one.')
+                    ->description('Sends each Purchase to OpenAI Ads from the server: cash on delivery when the order is placed, wallet orders when the payment is verified. The token is stored encrypted, never shown again once saved and never sent to the storefront. Leave it blank to keep the saved one.')
                     ->schema([
                         TextInput::make('openai_pixel_id')
                             ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? trim($state) : null)
@@ -137,11 +137,11 @@ class ManageMarketingSettings extends Page implements HasForms
                         Toggle::make('openai_capi_enabled')
                             ->label('Send Purchase to OpenAI from Laravel')
                             ->default(false)
-                            ->helperText('Not working yet: sending is not built. Leave it OFF.'),
+                            ->helperText('When on, each confirmed order is sent to OpenAI Ads.'),
                         Toggle::make('openai_validate_only')
                             ->label('Test mode (validate only)')
                             ->default(true)
-                            ->helperText('When sending is built, ON means OpenAI only checks the event and does not count it.'),
+                            ->helperText('When on, OpenAI only checks the event and does not count it. Turn off to count real purchases.'),
                     ])
                     ->columns(2),
 

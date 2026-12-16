@@ -73,7 +73,7 @@ class ListHomepageSections extends ListRecords
                 ->color('gray')
                 ->requiresConfirmation()
                 ->modalHeading('Insert the kit lines?')
-                ->modalDescription('Fills the Why Anaiza Nest section (created if you have none) with the five lines from the brand kit, word for word. A section that already has lines is left as it is.')
+                ->modalDescription('Fills the Why Anaiza Nest section (created if you have none) with the lines from the brand kit, word for word. A section that already has lines is left as it is.')
                 ->modalSubmitActionLabel('Insert')
                 ->action(function (): void {
                     if (! HomepageSection::insertKitLines()) {
@@ -87,7 +87,7 @@ class ListHomepageSections extends ListRecords
 
                     Notification::make()
                         ->success()
-                        ->title('Five kit lines inserted')
+                        ->title('Kit lines inserted')
                         ->send();
                 }),
             Actions\CreateAction::make(),

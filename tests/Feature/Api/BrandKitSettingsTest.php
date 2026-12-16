@@ -39,7 +39,7 @@ class BrandKitSettingsTest extends TestCase
 
         $this->assertSame('Anaiza Nest is a Dhaka gifting house for tea sets, gift boxes and homeware, packed by hand and ready to give.', $json['footer_about']);
         $this->assertStringStartsWith('Anaiza Nest curates ceramic and glass tea sets', $json['brand_description']);
-        $this->assertStringContainsString('Fast-Signs Group, trading in Bangladesh since 2003.', $json['brand_description']);
+        $this->assertStringEndsWith('online at anaizanest.com and in store in Dhaka.', $json['brand_description']);
         $this->assertStringNotContainsString('#1', $json['footer_about'].$json['brand_description']);
     }
 

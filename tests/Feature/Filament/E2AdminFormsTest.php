@@ -211,7 +211,7 @@ class E2AdminFormsTest extends TestCase
         Livewire::test(ListHomepageSections::class)
             ->callAction('addKitOccasions')->assertNotified('7 tiles added, switched off')
             ->callAction('addKitOccasions')->assertNotified('All the kit occasions are already there')
-            ->callAction('insertKitLines')->assertNotified('Five kit lines inserted')
+            ->callAction('insertKitLines')->assertNotified('Kit lines inserted')
             ->callAction('insertKitLines')->assertNotified('The Why Anaiza Nest section already has lines');
     }
 
@@ -239,7 +239,7 @@ class E2AdminFormsTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame('Why Anaiza Nest', $why->refresh()->custom_title);
-        $this->assertCount(5, $why->reasons);
+        $this->assertCount(count(HomepageSection::KIT_REASONS), $why->reasons);
     }
 
     public function test_the_corporate_settings_save_and_the_pickers_accept_the_new_page(): void

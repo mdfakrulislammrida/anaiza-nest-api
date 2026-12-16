@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Models\HomepageSection;
+use App\Support\SectionPictures;
 use App\Support\WebpImage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -22,6 +23,9 @@ class HomepageSectionObserver
 
     public function saving(HomepageSection $section): void
     {
+        // The newer sections' pictures (settings): their own WebP copies, see SectionPictures.
+        SectionPictures::process($section);
+
         $tiles = $section->tiles;
 
         if (! is_array($tiles) || $tiles === []) {
@@ -64,5 +68,11 @@ class HomepageSectionObserver
         }
 
         $section->tiles = $tiles;
+    }
+
+    /** A deleted section's settings pictures are deleted with it (the occasion tiles' pictures are left as before). */
+    public function deleted(HomepageSection $section): void
+    {
+        SectionPictures::deleteAll($section);
     }
 }

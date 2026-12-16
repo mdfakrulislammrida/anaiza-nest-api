@@ -296,7 +296,7 @@ class SiteSetting extends Model
      */
     public static function defaultBrandDescription(): string
     {
-        return 'Anaiza Nest curates ceramic and glass tea sets, gift collections and homeware for people who care how a gift feels to open. Every order is packed by hand and sent gift-ready, online at anaizanest.com and in store in Dhaka. Anaiza Nest is part of Fast-Signs Group, trading in Bangladesh since 2003.';
+        return 'Anaiza Nest curates ceramic and glass tea sets, gift collections and homeware for people who care how a gift feels to open. Every order is packed by hand and sent gift-ready, online at anaizanest.com and in store in Dhaka.';
     }
 
     public static function defaultFooterLinks(): array

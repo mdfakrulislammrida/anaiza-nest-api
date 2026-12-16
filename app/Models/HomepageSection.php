@@ -24,7 +24,27 @@ class HomepageSection extends Model
         'occasions' => 'Shop by occasion',
         'why_us' => 'Why Anaiza Nest',
         'custom_html' => 'Custom HTML',
+        'rituals' => 'Gifting rituals',
+        'unboxing' => 'Unboxing',
+        'shop_table' => 'Shop the table',
+        'gift_finder' => 'Gift finder band',
+        'corporate' => 'Corporate band',
+        'testimonials' => 'Customer reviews',
     ];
+
+    /**
+     * The newer section types. Their wording, pictures, cards and dots live in `settings`, and a new one starts switched off: the storefront shows
+     * nothing for it until its design is built and the admin switches it on.
+     */
+    public const SETTINGS_TYPES = ['rituals', 'unboxing', 'shop_table', 'gift_finder', 'corporate', 'testimonials'];
+
+    public const MIN_CARDS = 3;
+
+    public const MAX_CARDS = 6;
+
+    public const MAX_DOTS = 5;
+
+    public const MAX_TESTIMONIALS = 6;
 
     /**
      * The five built-in sections, in the order the homepage ships with. The storefront already falls
@@ -50,14 +70,13 @@ class HomepageSection extends Model
     ];
 
     /**
-     * The five lines "Insert kit lines" puts in a Why Anaiza Nest section, word for word.
+     * The lines "Insert kit lines" puts in a Why Anaiza Nest section, word for word.
      */
     public const KIT_REASONS = [
         'A small, edited range, so every piece has earned its place.',
         'Gift packaging is part of the product, not an extra.',
         'Packed and checked by hand before dispatch.',
         'Cash on delivery, and a real shop in Dhaka as well as the website.',
-        'Part of Fast-Signs Group, in business in Bangladesh since 2003.',
     ];
 
     public const MAX_REASONS = 5;
@@ -72,7 +91,18 @@ class HomepageSection extends Model
         'deal_ends_at',
         'tiles',
         'reasons',
+        'settings',
     ];
+
+    protected static function booted(): void
+    {
+        // A newer section is created switched off unless it is switched on on purpose.
+        static::creating(function (HomepageSection $section): void {
+            if (! array_key_exists('is_enabled', $section->getAttributes()) && in_array($section->type, self::SETTINGS_TYPES, true)) {
+                $section->is_enabled = false;
+            }
+        });
+    }
 
     /**
      * Creates whichever default sections are missing, and nothing else. Idempotent: a section that
@@ -141,7 +171,7 @@ class HomepageSection extends Model
     }
 
     /**
-     * Fills a Why Anaiza Nest section with the five kit lines and nothing else (creating the section
+     * Fills a Why Anaiza Nest section with the kit lines and nothing else (creating the section
      * if there is none). A section that already has any lines is left exactly as it is.
      *
      * @return bool whether the lines were inserted
@@ -174,6 +204,7 @@ class HomepageSection extends Model
             'deal_ends_at' => 'datetime',
             'tiles' => 'array',
             'reasons' => 'array',
+            'settings' => 'array',
         ];
     }
 }

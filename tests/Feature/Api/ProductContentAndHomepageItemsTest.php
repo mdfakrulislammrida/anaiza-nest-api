@@ -142,7 +142,6 @@ class ProductContentAndHomepageItemsTest extends TestCase
             'Gift packaging is part of the product, not an extra.',
             'Packed and checked by hand before dispatch.',
             'Cash on delivery, and a real shop in Dhaka as well as the website.',
-            'Part of Fast-Signs Group, in business in Bangladesh since 2003.',
         ], array_column($reasons, 'line'));
 
         $this->assertFalse(HomepageSection::insertKitLines());
