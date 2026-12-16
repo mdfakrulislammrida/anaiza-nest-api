@@ -49,7 +49,7 @@ class OrderConfirmationWhatsAppTest extends TestCase
             '',
             '*May we confirm this order for you?*',
             '',
-            '*Note:* We kindly ask you to check the product with the delivery person present. Once it has been received, we will not be able to accept any complaint.',
+            '*Note:* We kindly ask you to check the product with the delivery person present. Once it has been received, we will not be able to accept any complain.',
             '',
             'Thank you for your understanding, and for trusting us.',
         ]);
@@ -72,10 +72,10 @@ class OrderConfirmationWhatsAppTest extends TestCase
     {
         $message = OrderConfirmationWhatsApp::message($this->order());
 
-        foreach (['Photo:', '•', '×', 'http', ' more', 'Glazed mug', 'Ceramic bowl', 'Shape', 'Square', 'Sir', 'accept a complaint'] as $gone) {
+        foreach (['Photo:', '•', '×', 'http', ' more', 'Glazed mug', 'Ceramic bowl', 'Shape', 'Square', 'Sir', 'accept a complaint', 'accept any complaint'] as $gone) {
             $this->assertStringNotContainsString($gone, $message);
         }
-        $this->assertStringContainsString('accept any complaint.', $message);
+        $this->assertStringContainsString('accept any complain.', $message);
     }
 
     public function test_a_name_with_formatting_characters_does_not_break_the_bold(): void

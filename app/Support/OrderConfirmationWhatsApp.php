@@ -29,7 +29,7 @@ final class OrderConfirmationWhatsApp
             '',
             '*May we confirm this order for you?*',
             '',
-            '*Note:* We kindly ask you to check the product with the delivery person present. Once it has been received, we will not be able to accept any complaint.',
+            '*Note:* We kindly ask you to check the product with the delivery person present. Once it has been received, we will not be able to accept any complain.',
             '',
             'Thank you for your understanding, and for trusting us.',
         ]);
