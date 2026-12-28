@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\PaymentSetting;
 use App\Models\SiteSetting;
 use App\Support\Contact;
+use App\Support\Dashboard\ShopCounts;
 use App\Support\MatchData;
 use App\Support\OpenAiAttribution;
 use App\Support\WalletPayments;
@@ -79,6 +80,9 @@ class StoreOrderRequest extends FormRequest
                 ]);
 
                 if ($block !== null) {
+                    // Counted for the dashboard (how many, never who). Counting must not turn this answer into an error.
+                    rescue(fn () => ShopCounts::bump(ShopCounts::BLOCKED_ORDER));
+
                     $validator->errors()->add('customer_phone', 'We are not able to take this order online just now. Please message us on WhatsApp and we will help you place it.');
 
                     return;

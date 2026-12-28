@@ -31,6 +31,7 @@ use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductReviewController;
 use App\Http\Controllers\Api\ProductTagController;
 use App\Http\Controllers\Api\ShippingZoneController;
+use App\Http\Controllers\Api\ShopEventController;
 use App\Http\Controllers\Api\SitemapController;
 use App\Http\Controllers\Api\SiteSettingController;
 use App\Http\Controllers\Api\SocialAuthController;
@@ -67,6 +68,9 @@ Route::post('/coupons/validate', [CouponController::class, 'validateCode'])->mid
 // Cart recovery: where a visitor has got to (stored only when there is a way to reach them), and a saved cart for a link.
 Route::post('/checkout-sessions', [CheckoutSessionController::class, 'store'])->middleware('throttle:90,1');
 Route::get('/recover/{token}', [CartRecoveryController::class, 'show'])->middleware('throttle:30,1');
+
+// Views, adds to cart and searches for the admin's dashboard: daily totals only, nothing about the visitor.
+Route::post('/shop-events', [ShopEventController::class, 'store'])->middleware('throttle:shop-events');
 
 Route::post('/contact-submissions', [ContactSubmissionController::class, 'store'])->middleware(['throttle:contact-form', 'form-proof:form,pretend']);
 Route::post('/corporate-enquiries', [CorporateEnquiryController::class, 'store'])->middleware('throttle:corporate-enquiries');
