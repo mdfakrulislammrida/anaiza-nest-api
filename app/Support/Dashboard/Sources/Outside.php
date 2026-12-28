@@ -60,6 +60,13 @@ final class Outside
 
     private static function short(mixed $text): string
     {
-        return is_string($text) ? mb_substr(trim((string) preg_replace('/\s+/', ' ', $text)), 0, 300) : '';
+        if (! is_string($text)) {
+            return '';
+        }
+
+        // Meta repeats a token it cannot read. Anything that long and unbroken is not a word.
+        $text = (string) preg_replace('/[A-Za-z0-9_|.-]{32,}/', '…', $text);
+
+        return mb_substr(trim((string) preg_replace('/\s+/', ' ', $text)), 0, 300);
     }
 }

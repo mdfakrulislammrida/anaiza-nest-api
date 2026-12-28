@@ -99,6 +99,13 @@
     .wpd-page > :first-child span { min-width: 0; overflow-wrap: anywhere; }
     .wpd-meter { height: 6px; background: var(--track); border-radius: 3px; }
     .wpd-meter > div { height: 100%; min-width: 2px; background: var(--gold); border-radius: 3px; }
+    .wpd-boxes.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .wpd-button { align-self: flex-start; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--gold); background: var(--gold); color: #18181B; font-weight: 600; }
+    .wpd-button.is-quiet { background: transparent; border-color: var(--line); color: var(--pill); font-weight: 500; }
+    .wpd-button:disabled { opacity: .6; }
+    .wpd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+    .wpd-panel details > summary { cursor: pointer; min-height: 32px; }
+    .wpd code { overflow-wrap: anywhere; }
     .wpd-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     @media (max-width: 767px) {
         .wpd { gap: 14px; }
@@ -111,6 +118,7 @@
         .wpd-bar { grid-template-columns: 92px minmax(0, 1fr) 104px; gap: 8px; }
         .wpd-heat > div { grid-template-columns: 28px repeat(12, minmax(0, 1fr)); gap: 3px; font-size: 10px; }
         .wpd-boxes b { font-size: 16px; }
+        .wpd-boxes.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         /* A table row reads as a small card: its name, then each figure under its own heading. */
         .wpd thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         .wpd table, .wpd tbody { display: block; }

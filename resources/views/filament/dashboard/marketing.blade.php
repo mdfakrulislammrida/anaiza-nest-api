@@ -1,4 +1,5 @@
 @php($show = \App\Support\Dashboard\Show::class)
+@include('filament.dashboard.ads')
 <section class="wpd-panel">
     <span class="wpd-title">Orders by campaign (UTM)</span>
     @if ($campaigns === [])
@@ -39,4 +40,4 @@
         <p class="wpd-muted">Carts started in these dates by people who left an email or phone number. Recovered: ordered after a reminder. Another {{ number_format($recovery['no_contact']) }} cart and checkout visits had no contact details.</p>
     </section>
 </div>
-@include('filament.dashboard.later', ['title' => 'Meta ads', 'text' => 'Spend, return on ad spend and cost per order for each campaign come in phase W3.'])
+

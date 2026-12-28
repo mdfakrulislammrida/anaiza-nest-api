@@ -52,7 +52,7 @@ final class DashboardRange
 
     public function length(): int
     {
-        return (int) Carbon::parse($this->from)->diffInDays(Carbon::parse($this->to)) + 1;
+        return self::daysBetween($this->from, $this->to);
     }
 
     public function endsToday(): bool
@@ -112,6 +112,12 @@ final class DashboardRange
     private static function isDay(?string $day): bool
     {
         return $day !== null && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $day, $m) === 1 && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+    }
+
+    /** Both ends counted. */
+    public static function daysBetween(string $from, string $to): int
+    {
+        return (int) Carbon::parse($from)->diffInDays(Carbon::parse($to)) + 1;
     }
 
     public static function shift(string $day, int $days): string

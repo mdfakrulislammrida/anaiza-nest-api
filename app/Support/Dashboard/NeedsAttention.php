@@ -40,7 +40,7 @@ final class NeedsAttention
         }
 
         // Saved figures of outside services: without them the shop's own lines above still show.
-        foreach ([VisitFigures::alerts(...), BehaviourFigures::alerts(...)] as $outside) {
+        foreach ([VisitFigures::alerts(...), BehaviourFigures::alerts(...), SearchFigures::alerts(...), AdFigures::alerts(...)] as $outside) {
             foreach (rescue($outside, []) as $alert) {
                 $alerts[] = self::line($alert['text'], 'bad', tab: $alert['tab']);
             }

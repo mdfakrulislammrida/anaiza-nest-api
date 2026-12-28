@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Order;
+use App\Support\Dashboard\AdFigures;
 use App\Support\Dashboard\BehaviourFigures;
 use App\Support\Dashboard\Channels;
 use App\Support\Dashboard\DashboardRange;
@@ -12,14 +13,19 @@ use App\Support\Dashboard\NeedsAttention;
 use App\Support\Dashboard\PeriodOrders;
 use App\Support\Dashboard\ProductFigures;
 use App\Support\Dashboard\SalesFigures;
+use App\Support\Dashboard\SearchFigures;
 use App\Support\Dashboard\Show;
 use App\Support\Dashboard\Sources\GoogleAnalytics;
+use App\Support\Dashboard\Sources\SearchAccount;
+use App\Support\Dashboard\SpeedFigures;
 use App\Support\Dashboard\VisitFigures;
 use App\Support\Dhaka;
 use Closure;
+use Filament\Notifications\Notification;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Support\Enums\MaxWidth;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 
@@ -27,7 +33,7 @@ use Livewire\Attributes\Url;
  * The first page of the admin. A full admin (a user with no role) sees how the website is doing; anyone else sees a plain welcome, with no figure of any kind.
  *
  * Only the open tab is worked out. A tab that cannot be read says so and the rest of the admin carries on (the tables may not exist yet on the first request
- * after an update). Nothing outside the shop is ever asked while the page is made: visits and behaviour are read from what `dashboard:sync` saved, and what is not saved yet
+ * after an update). Nothing outside the shop is ever asked while the page is made: the figures of outside services are read from what `dashboard:sync` saved, and what is not saved yet
  * is fetched afterwards by the small components LiveVisitors and LoadVisits. The figures are in App\Support\Dashboard; docs/dashboard.md says what each one means.
  */
 class Dashboard extends BaseDashboard
@@ -102,6 +108,41 @@ class Dashboard extends BaseDashboard
     #[On('visits-loaded')]
     public function visitsLoaded(): void {}
 
+    /** To Google's page, where the admin allows reading Search Console; SearchConsoleController takes it from there. */
+    public function connectSearchConsole(): void
+    {
+        abort_unless(self::showsFigures(), 403);
+
+        if (! SearchAccount::configured()) {
+            return;
+        }
+
+        // Google comes back to the address in APP_URL. Opened at another one, the admin would not be signed in there.
+        $home = SearchAccount::callbackUrl();
+
+        if (parse_url($home, PHP_URL_HOST) !== request()->getHost()) {
+            Notification::make()->warning()->title('Open the admin at its own address first')->body(e('Use '.Str::before($home, '/search-console').' and press Connect there.'))->persistent()->send();
+
+            return;
+        }
+
+        $this->redirect(SearchAccount::begin());
+    }
+
+    public function disconnectSearchConsole(): void
+    {
+        abort_unless(self::showsFigures(), 403);
+
+        if (SearchAccount::disconnect()) {
+            Notification::make()->success()->title('Search Console is disconnected')->send();
+
+            return;
+        }
+
+        Notification::make()->warning()->title('Search Console is disconnected here')
+            ->body('Google could not be told. To end it there too, remove the app in your Google Account under Security, third-party connections.')->persistent()->send();
+    }
+
     /** @return array<string, mixed> */
     protected function getViewData(): array
     {
@@ -122,7 +163,11 @@ class Dashboard extends BaseDashboard
             'data' => self::read(fn (): array => match ($tab) {
                 'overview' => $this->overview($range),
                 'traffic' => $this->traffic($range),
-                'seo' => [],
+                'seo' => [
+                    'search' => self::read(fn (): array => SearchFigures::in($range)),
+                    'speed' => self::read(fn (): array => SpeedFigures::all()),
+                    'callback' => SearchAccount::callbackUrl(),
+                ],
                 'sales' => $this->sales($range),
                 'delivery' => $this->delivery($range),
                 'products' => [
@@ -173,6 +218,8 @@ class Dashboard extends BaseDashboard
         $all = Order::query()->notLegacy();
         $visits = self::read(fn (): array => VisitFigures::in($range));
         $seen = $visits['figures'] ?? null;
+        // Search Console has nothing of today yet.
+        $search = $range->key === 'today' ? null : (self::read(fn (): array => SearchFigures::in($range))['figures'] ?? null);
 
         return [
             'visits' => $visits,
@@ -183,6 +230,7 @@ class Dashboard extends BaseDashboard
                     // Google is hours behind today's orders, so for today alone this would be far too high.
                     self::card('Conversion rate', $range->key === 'today' ? Show::NONE : Show::percent(Show::share($now->kept()->count(), $seen['sessions']['value']), 1), note: $range->key === 'today' ? self::LATE : 'Orders ÷ sessions'),
                 ]),
+                ...(($search['days'] ?? null) === null ? [] : [self::card('Google clicks', Show::number($search['clicks']['value']), $search['clicks']['change'], $search['days'])]),
                 self::card('Website orders', Show::number($now->count()), Show::change($now->count(), $before->count())),
                 self::card('Revenue', Show::taka($now->revenue()), Show::change($now->revenue(), $before->revenue())),
                 self::card('Avg. order value', Show::taka($now->averageOrder()), Show::change($now->averageOrder(), $before->averageOrder())),
@@ -255,6 +303,7 @@ class Dashboard extends BaseDashboard
         $orders = PeriodOrders::in($range);
 
         return [
+            'ads' => self::read(fn (): array => AdFigures::in($orders)),
             'campaigns' => MarketingFigures::campaigns($orders),
             'coupons' => MarketingFigures::coupons($orders),
             'recovery' => MarketingFigures::recovery($range),

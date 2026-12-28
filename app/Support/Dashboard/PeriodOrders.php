@@ -41,6 +41,16 @@ final class PeriodOrders
         return new self($range, $rows);
     }
 
+    /**
+     * The same period with only these orders in it.
+     *
+     * @param  Collection<int, object>  $rows
+     */
+    public function only(Collection $rows): self
+    {
+        return new self($this->range, $rows->values());
+    }
+
     public static function isReturned(object $order): bool
     {
         return $order->status === 'returned' || $order->courier_returned_at !== null;

@@ -17,6 +17,18 @@ final class Show
         return $value === null ? self::NONE : '৳'.number_format($value);
     }
 
+    /** An amount in another currency: "$12.40", "EUR 12.40". */
+    public static function money(float $value, string $currency): string
+    {
+        return ($currency === 'USD' ? '$' : $currency.' ').number_format($value, 2);
+    }
+
+    /** "4.2×" */
+    public static function times(?float $value): string
+    {
+        return $value === null ? self::NONE : number_format($value, 1).'×';
+    }
+
     /** A part of a whole as a percentage, or null when there is no whole. */
     public static function share(int|float $part, int|float $whole): ?float
     {

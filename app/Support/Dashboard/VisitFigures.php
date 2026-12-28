@@ -3,9 +3,6 @@
 namespace App\Support\Dashboard;
 
 use App\Support\Dashboard\Sources\GoogleAnalytics;
-use App\Support\Dashboard\Sources\Snapshot;
-use App\Support\Dashboard\Sources\Snapshots;
-use App\Support\Dashboard\Sources\SourceFailed;
 
 /**
  * Visits, from Google Analytics. The page only ever reads what is saved: `dashboard:sync` refreshes the usual ranges every 15 minutes, and custom dates (or a range
@@ -21,9 +18,6 @@ final class VisitFigures
     /** Custom dates are asked for again after this, when someone looks. */
     private const CUSTOM_TTL = 15 * 60;
 
-    /** After a try, how long the page waits before it tries again by itself. */
-    private const RETRY = 60;
-
     /** A channel needs this many sessions the week before for a drop to mean something. */
     private const DROP_NEEDS = 50;
 
@@ -37,48 +31,15 @@ final class VisitFigures
         'Organic Social' => '#C084FC', 'Direct' => '#60A5FA', 'Referral' => '#2DD4BF', 'Email' => '#F472B6',
     ];
 
-    /**
-     * Ask Google for a range and keep the answer. At most once per $wait seconds for the same range, whoever asks.
-     *
-     * @return bool false when it was tried and failed
-     */
-    public static function refresh(DashboardRange $range, int $wait = self::RETRY): bool
+    public static function ranges(): SavedRanges
     {
-        $name = self::name($range);
-
-        if (! Snapshots::claim(self::SOURCE, $name, $wait)) {
-            return true;
-        }
-
-        try {
-            Snapshots::save(self::SOURCE, $name, ['from' => $range->from, 'to' => $range->to] + GoogleAnalytics::period($range));
-
-            return true;
-        } catch (SourceFailed $why) {
-            Snapshots::fail(self::SOURCE, $name, $why);
-
-            return false;
-        }
+        return new SavedRanges(self::SOURCE, GoogleAnalytics::configured(...), GoogleAnalytics::period(...), self::CUSTOM_TTL);
     }
 
-    /** Should the open page fetch this range itself? */
-    public static function wanted(DashboardRange $range): bool
+    /** @return bool false when it was tried and failed */
+    public static function refresh(DashboardRange $range, int $wait = SavedRanges::RETRY): bool
     {
-        if (! GoogleAnalytics::configured()) {
-            return false;
-        }
-
-        $saved = self::saved($range);
-
-        return ! $saved->triedWithin(self::RETRY) && ($saved->data === null || ($range->key === 'custom' && $saved->olderThan(self::CUSTOM_TTL)));
-    }
-
-    /** Tried a moment ago with no answer yet, good or bad: someone else's request is still on its way. */
-    public static function waiting(DashboardRange $range): bool
-    {
-        $saved = self::saved($range);
-
-        return $saved->data === null && $saved->error === null && $saved->triedWithin(self::RETRY);
+        return self::ranges()->refresh($range, $wait);
     }
 
     /**
@@ -90,11 +51,11 @@ final class VisitFigures
             return ['connected' => false, 'loading' => false, 'source' => null, 'figures' => null];
         }
 
-        $saved = self::saved($range);
+        $saved = self::ranges()->saved($range);
 
         return [
             'connected' => true,
-            'loading' => self::wanted($range) || self::waiting($range),
+            'loading' => self::ranges()->loading($range),
             // Dates that are over do not change any more.
             'source' => Source::of('Google Analytics', $saved, $range->key === 'custom' && ! $range->endsToday() ? PHP_INT_MAX : self::FRESH),
             'figures' => $saved->data === null ? null : self::figures($saved->data),
@@ -106,7 +67,7 @@ final class VisitFigures
     {
         $range = DashboardRange::make('7d');
 
-        if (! GoogleAnalytics::configured() || ($saved = self::saved($range))->data === null || $saved->olderThan(self::FRESH)) {
+        if (! GoogleAnalytics::configured() || ($saved = self::ranges()->saved($range))->data === null || $saved->olderThan(self::FRESH)) {
             return [];
         }
 
@@ -210,20 +171,5 @@ final class VisitFigures
         $all = array_sum($counts);
 
         return collect($counts)->sortDesc()->mapWithKeys(fn (int $count, string $name): array => [ucfirst($name) => (float) Show::share($count, $all)])->all();
-    }
-
-    /** Saved figures of other days (just after midnight, before the first refresh) are not this range's. */
-    private static function saved(DashboardRange $range): Snapshot
-    {
-        $saved = Snapshots::get(self::SOURCE, self::name($range));
-
-        return $saved->data === null || ([$saved->data['from'] ?? null, $saved->data['to'] ?? null] === [$range->from, $range->to])
-            ? $saved
-            : new Snapshot(null, null, $saved->error === null ? null : $saved->triedAt, $saved->error);
-    }
-
-    private static function name(DashboardRange $range): string
-    {
-        return $range->key === 'custom' ? "custom:{$range->from}:{$range->to}" : $range->key;
     }
 }

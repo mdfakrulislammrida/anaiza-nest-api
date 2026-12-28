@@ -64,6 +64,12 @@ final class Snapshots
         return DB::table(self::TABLE)->where('source', $source)->whereBetween('name', ['2000-01-01', $upTo])->max('name');
     }
 
+    /** Everything saved from a service: it was disconnected. */
+    public static function forget(string $source): void
+    {
+        DB::table(self::TABLE)->where('source', $source)->delete();
+    }
+
     /** Forget days too old for any range, and custom dates nobody has asked for in a week. */
     public static function prune(string $beforeDay): int
     {
