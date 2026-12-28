@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Order;
+use App\Support\Dashboard\BehaviourFigures;
 use App\Support\Dashboard\Channels;
 use App\Support\Dashboard\DashboardRange;
 use App\Support\Dashboard\DeliveryFigures;
@@ -12,18 +13,22 @@ use App\Support\Dashboard\PeriodOrders;
 use App\Support\Dashboard\ProductFigures;
 use App\Support\Dashboard\SalesFigures;
 use App\Support\Dashboard\Show;
+use App\Support\Dashboard\Sources\GoogleAnalytics;
+use App\Support\Dashboard\VisitFigures;
 use App\Support\Dhaka;
 use Closure;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Support\Enums\MaxWidth;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 
 /**
  * The first page of the admin. A full admin (a user with no role) sees how the website is doing; anyone else sees a plain welcome, with no figure of any kind.
  *
  * Only the open tab is worked out. A tab that cannot be read says so and the rest of the admin carries on (the tables may not exist yet on the first request
- * after an update). The figures are in App\Support\Dashboard; docs/dashboard.md says what each one means.
+ * after an update). Nothing outside the shop is ever asked while the page is made: visits and behaviour are read from what `dashboard:sync` saved, and what is not saved yet
+ * is fetched afterwards by the small components LiveVisitors and LoadVisits. The figures are in App\Support\Dashboard; docs/dashboard.md says what each one means.
  */
 class Dashboard extends BaseDashboard
 {
@@ -36,6 +41,8 @@ class Dashboard extends BaseDashboard
         'products' => 'Products',
         'marketing' => 'Marketing',
     ];
+
+    private const LATE = 'Google is a few hours behind';
 
     protected static string $view = 'filament.pages.dashboard';
 
@@ -91,6 +98,10 @@ class Dashboard extends BaseDashboard
         }
     }
 
+    /** LoadVisits has fetched the dates that were missing: show them. */
+    #[On('visits-loaded')]
+    public function visitsLoaded(): void {}
+
     /** @return array<string, mixed> */
     protected function getViewData(): array
     {
@@ -104,12 +115,13 @@ class Dashboard extends BaseDashboard
 
         return [
             'figures' => true,
+            'live' => GoogleAnalytics::configured(),
             'current' => $range,
             'active' => $tab,
             'alerts' => self::read(fn (): array => NeedsAttention::all()),
             'data' => self::read(fn (): array => match ($tab) {
                 'overview' => $this->overview($range),
-                'traffic' => ['channels' => Channels::table(PeriodOrders::in($range))],
+                'traffic' => $this->traffic($range),
                 'seo' => [],
                 'sales' => $this->sales($range),
                 'delivery' => $this->delivery($range),
@@ -137,6 +149,19 @@ class Dashboard extends BaseDashboard
     }
 
     /** @return array<string, mixed> */
+    private function traffic(DashboardRange $range): array
+    {
+        $orders = PeriodOrders::in($range);
+
+        return [
+            'channels' => Channels::table($orders),
+            'orders' => $orders->kept()->count(),
+            'visits' => self::read(fn (): array => VisitFigures::in($range)),
+            'behaviour' => self::read(fn (): array => BehaviourFigures::in($range)),
+        ];
+    }
+
+    /** @return array<string, mixed> */
     private function overview(DashboardRange $range): array
     {
         $now = PeriodOrders::in($range);
@@ -146,9 +171,18 @@ class Dashboard extends BaseDashboard
         $checkout = SalesFigures::checkoutConversion($now);
         $delivery = DeliveryFigures::outcomes($now);
         $all = Order::query()->notLegacy();
+        $visits = self::read(fn (): array => VisitFigures::in($range));
+        $seen = $visits['figures'] ?? null;
 
         return [
+            'visits' => $visits,
             'cards' => [
+                ...($seen === null ? [] : [
+                    self::card('Visitors', Show::number($seen['people']['value']), $seen['people']['change'], self::LATE),
+                    self::card('Sessions', Show::number($seen['sessions']['value']), $seen['sessions']['change'], self::LATE),
+                    // Google is hours behind today's orders, so for today alone this would be far too high.
+                    self::card('Conversion rate', $range->key === 'today' ? Show::NONE : Show::percent(Show::share($now->kept()->count(), $seen['sessions']['value']), 1), note: $range->key === 'today' ? self::LATE : 'Orders ÷ sessions'),
+                ]),
                 self::card('Website orders', Show::number($now->count()), Show::change($now->count(), $before->count())),
                 self::card('Revenue', Show::taka($now->revenue()), Show::change($now->revenue(), $before->revenue())),
                 self::card('Avg. order value', Show::taka($now->averageOrder()), Show::change($now->averageOrder(), $before->averageOrder())),

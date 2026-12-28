@@ -13,6 +13,7 @@
                     <span class="wpd-brand">Anaiza Nest</span>
                     <h1>Website performance</h1>
                     <span class="wpd-sub">{{ $current->label() }} · Dhaka time · updated {{ $updated }}</span>
+                    @if ($live)@livewire(\App\Livewire\LiveVisitors::class, key('live-sign'))@endif
                 </div>
                 <div class="wpd-ranges wpd-scroll" role="group" aria-label="Dates">
                     @foreach (\App\Support\Dashboard\DashboardRange::OPTIONS as $key => $label)

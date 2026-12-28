@@ -1,5 +1,18 @@
+@if ($visits['connected'] ?? false)
+    @livewire(\App\Livewire\LiveVisitors::class, ['panel' => true], key('live-panel'))
+@endif
+
 @include('filament.dashboard.cards')
-<p class="wpd-muted">Changes are against {{ $current->comparedWith() }}.</p>
+<p class="wpd-muted">
+    Changes are against {{ $current->comparedWith() }}.
+    @if ($visits['figures'] ?? null)
+        {{ $current->endsToday() && $current->length() > 1 ? 'Visitors and sessions compare the full days up to yesterday.' : '' }}
+        @include('filament.dashboard.source', ['source' => $visits['source']])
+    @endif
+</p>
+@if (($visits['figures'] ?? null) === null && ($visits['connected'] ?? true))
+    @include('filament.dashboard.visits')
+@endif
 
 <section class="wpd-panel">
     <span class="wpd-title">Revenue by channel</span>
@@ -28,4 +41,6 @@
     </p>
 </section>
 
-@include('filament.dashboard.later', ['title' => 'Live visitors', 'text' => 'People on the site now, visitors and sessions come with Google Analytics in the next phase (W2).'])
+@if (! ($visits['connected'] ?? true))
+    @include('filament.dashboard.later', ['title' => 'Live visitors', 'text' => 'People on the site now, visitors and sessions come from Google Analytics once its key file and property ID are in .env (docs/dashboard.md).'])
+@endif

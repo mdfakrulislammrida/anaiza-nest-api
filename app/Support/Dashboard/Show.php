@@ -28,6 +28,18 @@ final class Show
         return $value === null ? self::NONE : number_format($value, $decimals).'%';
     }
 
+    /** "2m 14s" */
+    public static function time(int|float|null $seconds): string
+    {
+        $seconds = $seconds === null ? null : (int) round($seconds);
+
+        return match (true) {
+            $seconds === null => self::NONE,
+            $seconds < 60 => $seconds.'s',
+            default => intdiv($seconds, 60).'m '.str_pad((string) ($seconds % 60), 2, '0', STR_PAD_LEFT).'s',
+        };
+    }
+
     public static function plural(int $count, string $one, ?string $many = null): string
     {
         return number_format($count).' '.($count === 1 ? $one : ($many ?? $one.'s'));
