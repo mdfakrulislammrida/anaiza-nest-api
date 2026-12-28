@@ -2,16 +2,26 @@
 
 namespace Tests\Support;
 
+use App\Models\DashboardConnection;
 use Closure;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 
-/** Google and Clarity as they answer, for the dashboard tests: a throwaway key file, and answers in their own shapes. */
+/** Google, Clarity and Meta as they answer, for the dashboard tests: a throwaway key file, and answers in their own shapes. */
 trait FakeSources
 {
     protected const CLARITY_TOKEN = 'clarity-secret-token';
 
     protected const GOOGLE_TOKEN = 'google-access-token';
+
+    protected const REFRESH_TOKEN = 'google-refresh-token';
+
+    protected const CLIENT_SECRET = 'google-client-secret';
+
+    protected const META_TOKEN = 'meta-secret-token';
+
+    protected const SPEED_KEY = 'pagespeed-secret-key';
 
     private static ?string $privateKey = null;
 
@@ -42,6 +52,29 @@ trait FakeSources
         config(['dashboard.clarity_token' => self::CLARITY_TOKEN]);
     }
 
+    /** The .env lines only; the button has not been pressed yet. */
+    protected function setUpSearch(): void
+    {
+        config(['dashboard.search_property' => 'https://anaizanest.com/', 'dashboard.search_client_id' => 'client-1', 'dashboard.search_client_secret' => self::CLIENT_SECRET]);
+    }
+
+    protected function connectSearch(): DashboardConnection
+    {
+        $this->setUpSearch();
+
+        return DashboardConnection::create(['service' => DashboardConnection::SEARCH_CONSOLE, 'secret' => self::REFRESH_TOKEN, 'connected_by' => 'Owner', 'connected_at' => now()]);
+    }
+
+    protected function connectSpeed(): void
+    {
+        config(['dashboard.search_property' => 'https://anaizanest.com/', 'dashboard.pagespeed_key' => self::SPEED_KEY]);
+    }
+
+    protected function connectMeta(?float $rate = 120): void
+    {
+        config(['dashboard.meta_token' => self::META_TOKEN, 'dashboard.meta_account' => 'act_12345678', 'dashboard.meta_rate' => (float) $rate]);
+    }
+
     protected function removeKeyFile(): void
     {
         if ($this->keyFile !== null && is_file($this->keyFile)) {
@@ -49,7 +82,7 @@ trait FakeSources
         }
     }
 
-    /** @param  array<string, mixed>  $instead  'token', 'reports', 'live' or 'clarity' => another answer (or a closure) */
+    /** @param  array<string, mixed>  $instead  'token', 'reports', 'live', 'clarity', 'refresh', 'revoke', 'site', 'search', 'inspect', 'sitemap', 'speed' or 'meta' => another answer (or a closure) */
     protected function fakeSources(array $instead = []): void
     {
         $answer = fn (string $name, Closure $usual): Closure => fn (Request $request) => match (true) {
@@ -60,11 +93,77 @@ trait FakeSources
 
         Http::preventStrayRequests();
         Http::fake([
-            'oauth2.googleapis.com/token' => $answer('token', fn () => Http::response(['access_token' => self::GOOGLE_TOKEN, 'expires_in' => 3599, 'token_type' => 'Bearer'])),
+            'oauth2.googleapis.com/token' => fn (Request $request) => in_array($request['grant_type'], ['authorization_code', 'refresh_token'], true)
+                ? $answer('refresh', fn (Request $request) => Http::response(array_filter([
+                    'access_token' => self::GOOGLE_TOKEN, 'expires_in' => 3599, 'token_type' => 'Bearer', 'scope' => 'https://www.googleapis.com/auth/webmasters.readonly',
+                    'refresh_token' => $request['grant_type'] === 'authorization_code' ? self::REFRESH_TOKEN : null,
+                ])))($request)
+                : $answer('token', fn () => Http::response(['access_token' => self::GOOGLE_TOKEN, 'expires_in' => 3599, 'token_type' => 'Bearer']))($request),
+            'oauth2.googleapis.com/revoke' => $answer('revoke', fn () => Http::response([])),
+            'searchconsole.googleapis.com/webmasters/v3/sites/*/searchAnalytics/query' => $answer('search', fn (Request $request) => Http::response(self::search($request))),
+            'searchconsole.googleapis.com/webmasters/v3/sites/*' => $answer('site', fn () => Http::response(['siteUrl' => 'https://anaizanest.com/', 'permissionLevel' => 'siteOwner'])),
+            'searchconsole.googleapis.com/v1/urlInspection/index:inspect' => $answer('inspect', fn (Request $request) => Http::response(['inspectionResult' => ['indexStatusResult' => str_contains($request['inspectionUrl'], 'new')
+                ? ['verdict' => 'NEUTRAL', 'coverageState' => 'Discovered - currently not indexed'] : ['verdict' => 'PASS', 'coverageState' => 'Submitted and indexed']]])),
+            'anaizanest.com/sitemap.xml' => $answer('sitemap', fn () => Http::response(self::sitemap(['', 'shop', 'product/lotus-set', 'product/new-cup']))),
+            'pagespeedonline.googleapis.com/*' => $answer('speed', fn () => Http::response(self::speed())),
+            'graph.facebook.com/*' => $answer('meta', fn (Request $request) => Http::response(self::meta($request))),
             'analyticsdata.googleapis.com/v1beta/properties/*:batchRunReports' => $answer('reports', fn (Request $request) => Http::response(self::reports($request))),
             'analyticsdata.googleapis.com/v1beta/properties/*:runRealtimeReport' => $answer('live', fn (Request $request) => Http::response(self::realtime($request))),
             'www.clarity.ms/*' => $answer('clarity', fn (Request $request) => Http::response(self::clarity(str_contains($request->url(), 'dimension1=URL')))),
         ]);
+    }
+
+    /** @param  list<string>  $paths */
+    protected static function sitemap(array $paths): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            .implode('', array_map(fn (string $path): string => "<url>\n<loc>https://anaizanest.com/{$path}</loc></url>", $paths)).'<url><loc>https://elsewhere.test/x</loc></url></urlset>';
+    }
+
+    /**
+     * The day is 28 December: the 25th is the newest finished one. Ten clicks of a hundred showings a day, five in the week before 19 December.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function search(Request $request): array
+    {
+        $row = fn (string $key, int $clicks, int $shown, float $position): array => ['keys' => [$key], 'clicks' => $clicks, 'impressions' => $shown, 'ctr' => $clicks / $shown, 'position' => $position];
+        $body = $request->data();
+
+        return match ($body['dimensions'][0]) {
+            'date' => ['rows' => collect(range(0, 60))->map(fn (int $back): string => Carbon::parse('2026-12-25')->subDays($back)->toDateString())
+                ->filter(fn (string $day): bool => $day >= $body['startDate'] && $day <= $body['endDate'])->map(fn (string $day): array => $row($day, $day >= '2026-12-19' ? 10 : 5, 100, $day >= '2026-12-19' ? 6 : 8))->values()->all()],
+            'query' => ['rows' => [$row('tea set <b>', 30, 300, 2.4), $row('ceramic mug', 9, 200, 7.9), $row('gift box dhaka', 2, 790, 11.6), $row('rare cup', 0, 4, 12), $row('kettle', 1, 50, 24)]],
+            'page' => ['rows' => [$row('https://anaizanest.com/', 20, 400, 5), $row('https://anaizanest.com/?utm_source=x', 5, 100, 10), $row('https://anaizanest.com/product/lotus-set/', 18, 300, 4)]],
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $people
+     * @return array<string, mixed>
+     */
+    protected static function speed(?array $people = ['LARGEST_CONTENTFUL_PAINT_MS' => ['percentile' => 2100], 'INTERACTION_TO_NEXT_PAINT' => ['percentile' => 240], 'CUMULATIVE_LAYOUT_SHIFT_SCORE' => ['percentile' => 5]]): array
+    {
+        return [
+            'loadingExperience' => $people === null ? ['initial_url' => 'https://anaizanest.com/'] : ['metrics' => $people, 'overall_category' => 'AVERAGE'],
+            'lighthouseResult' => ['categories' => ['performance' => ['score' => 0.84]], 'audits' => ['largest-contentful-paint' => ['numericValue' => 4400.5], 'cumulative-layout-shift' => ['numericValue' => 0.02]]],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected static function meta(Request $request): array
+    {
+        if (! str_contains($request->url(), '/insights')) {
+            return ['currency' => 'USD', 'timezone_name' => 'Asia/Dhaka', 'id' => 'act_12345678'];
+        }
+
+        $campaign = fn (string $id, string $name, string $spend, int $purchases, int $value): array => [
+            'campaign_id' => $id, 'campaign_name' => $name, 'account_currency' => 'USD', 'spend' => $spend, 'impressions' => '9000', 'inline_link_clicks' => '120',
+            'actions' => [['action_type' => 'link_click', 'value' => '120'], ['action_type' => 'purchase', 'value' => (string) $purchases], ['action_type' => 'omni_purchase', 'value' => (string) $purchases]],
+            'action_values' => [['action_type' => 'omni_purchase', 'value' => (string) $value], ['action_type' => 'offsite_conversion.fb_pixel_purchase', 'value' => (string) $value]],
+        ];
+
+        return ['data' => [$campaign('111222333', 'AN | SALES | Broad', '10.00', 6, 80), $campaign('444555666', 'Winter <b>', '5.50', 0, 0)], 'paging' => ['cursors' => ['before' => 'a', 'after' => 'b']]];
     }
 
     /**

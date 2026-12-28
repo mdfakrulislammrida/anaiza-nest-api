@@ -40,6 +40,9 @@ Schedule::command('conversions:retry')->everyTenMinutes()->withoutOverlapping(9)
 // Hard 10-second mail timeout (config/mail.php) and the same 40-second budget as the other tasks that send mail.
 Schedule::command('emails:retry')->everyFifteenMinutes()->withoutOverlapping(14);
 
-// The dashboard's figures from Google Analytics (every run) and Microsoft Clarity (once a day). Does nothing without their keys. Short HTTP timeouts and the same
-// 40-second budget; the page itself never waits for them.
+// The dashboard's figures from Google Analytics (every run), Meta Ads (hourly), Search Console (every six hours) and Microsoft Clarity (once a day). Does nothing
+// without their keys. Short HTTP timeouts and the same 40-second budget; the page itself never waits for them.
 Schedule::command('dashboard:sync')->everyFifteenMinutes()->withoutOverlapping(14);
+
+// Google's speed test of one page of the shop, each page once a day. It can take most of a minute, so it has a minute in which nothing but the heartbeat runs.
+Schedule::command('dashboard:speed')->hourlyAt(7)->withoutOverlapping(10);

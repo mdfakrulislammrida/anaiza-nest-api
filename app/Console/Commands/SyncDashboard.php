@@ -2,10 +2,15 @@
 
 namespace App\Console\Commands;
 
+use App\Support\Dashboard\AdFigures;
 use App\Support\Dashboard\BehaviourFigures;
 use App\Support\Dashboard\DashboardRange;
+use App\Support\Dashboard\SavedRanges;
+use App\Support\Dashboard\SearchFigures;
 use App\Support\Dashboard\Sources\Clarity;
 use App\Support\Dashboard\Sources\GoogleAnalytics;
+use App\Support\Dashboard\Sources\MetaAds;
+use App\Support\Dashboard\Sources\SearchAccount;
 use App\Support\Dashboard\VisitFigures;
 use App\Support\System\TaskBudget;
 use Illuminate\Console\Command;
@@ -18,7 +23,7 @@ class SyncDashboard extends Command
 {
     protected $signature = 'dashboard:sync {--force : also ask again for what was tried a moment ago}';
 
-    protected $description = 'Refresh the website dashboard\'s figures from Google Analytics and Microsoft Clarity (only what is due).';
+    protected $description = 'Refresh the website dashboard\'s figures from Google Analytics, Microsoft Clarity, Meta Ads and Search Console (only what is due).';
 
     public function handle(): int
     {
@@ -45,7 +50,49 @@ class SyncDashboard extends Command
             $this->tell('Microsoft Clarity', $force ? BehaviourFigures::refresh(0) : BehaviourFigures::refresh());
         }
 
+        if (! MetaAds::configured()) {
+            $this->line('Meta Ads: not connected.');
+        } else {
+            $this->ranges('Meta Ads', AdFigures::ranges(), ['today', '7d', '30d'], AdFigures::EVERY, 600, $until, $force);
+        }
+
+        $connection = SearchAccount::configured() ? SearchAccount::connection() : null;
+
+        if ($connection === null) {
+            $this->line('Search Console: not connected.');
+        } elseif ($connection->ended_at !== null) {
+            $this->line('Search Console: the connection has ended. Connect again on the dashboard\'s SEO tab.');
+        } elseif ($this->ranges('Search Console', SearchFigures::ranges(), ['7d', '30d'], SearchFigures::EVERY, 3300, $until, $force)) {
+            // Last, because it takes whatever time is left.
+            $looked = SearchFigures::refreshIndex($until);
+            $this->line('Search Console, pages in Google: '.($looked === null ? 'could not be read. "php artisan dashboard:check" says why.' : $looked.' looked up.'));
+        }
+
         return self::SUCCESS;
+    }
+
+    /**
+     * The usual ranges of a service that is not asked at every run.
+     *
+     * @param  list<string>  $names
+     * @return bool false when it failed; then the rest waits for the next run too
+     */
+    private function ranges(string $service, SavedRanges $ranges, array $names, int $every, int $wait, float $until, bool $force): bool
+    {
+        foreach ($names as $name) {
+            $range = DashboardRange::make($name);
+
+            // A little under the full time, or a run a second early would put it off to the next one.
+            if (! $force && ! $ranges->due($range, $every - 300)) {
+                continue;
+            }
+
+            if (microtime(true) >= $until || ! $this->tell("{$service}, {$name}", $ranges->refresh($range, $force ? 0 : $wait))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function tell(string $what, bool $worked): bool

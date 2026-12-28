@@ -21,4 +21,19 @@ return [
 
     // Microsoft Clarity > Settings > Data Export > Generate new API token.
     'clarity_token' => env('CLARITY_API_TOKEN'),
+
+    // Google Search Console: the property exactly as it is called there, and the OAuth client the "Connect Search Console" button uses. What Google gives for the
+    // sign-in itself is not here: it is kept encrypted in the database.
+    'search_property' => env('GSC_SITE_URL'),
+    'search_client_id' => env('GSC_OAUTH_CLIENT_ID'),
+    'search_client_secret' => env('GSC_OAUTH_CLIENT_SECRET'),
+
+    // PageSpeed Insights: a Google API key for that API only, and (optional) which pages to test, with a comma between them; at most four.
+    'pagespeed_key' => env('PAGESPEED_API_KEY'),
+    'pagespeed_urls' => env('PAGESPEED_URLS'),
+
+    // Meta Ads: a system user's token with ads_read and nothing else, the ad account ("act_..."), and how many taka one unit of the account's currency is.
+    'meta_token' => env('META_ADS_ACCESS_TOKEN'),
+    'meta_account' => env('META_AD_ACCOUNT_ID'),
+    'meta_rate' => (float) env('META_ADS_BDT_RATE', 0),
 ];

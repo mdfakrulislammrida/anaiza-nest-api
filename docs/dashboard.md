@@ -1,12 +1,12 @@
-# The website dashboard (phases W1 and W2)
+# The website dashboard (phases W1 to W3)
 
 Admin > Dashboard. Seven tabs, a "Needs attention" strip, and Today / 7 days / 30 days / custom dates (up to 366 days). Orders, money, products and
-delivery come from the shop's own database (W1); visits from Google Analytics and behaviour from Microsoft Clarity (W2). Search Console, PageSpeed and Meta ads come in W3;
-until then those places say "Not connected yet".
+delivery come from the shop's own database (W1); visits from Google Analytics and behaviour from Microsoft Clarity (W2); Google search, page speed and Meta ads from Search Console, PageSpeed and Meta (W3).
+A service without its keys says "Not connected yet".
 
 - **Who sees it:** full admins only (users with no role). Staff with a role get a plain welcome with no figures, whatever their permissions. Before this, every
   staff login could see total sales.
-- **Keys are optional.** Without them the shop's own figures all work. See "Google Analytics and Clarity" below. `DASHBOARD_RETURN_COST` is optional too: a returned parcel
+- **Keys are optional.** Without them the shop's own figures all work. See the two sections on keys below. `DASHBOARD_RETURN_COST` is optional too: a returned parcel
   costs ৳100 unless it is set.
 - **Look:** light or dark with the admin's own theme switch (user menu, top right), across the whole width beside the menu. The colours are in
   `resources/views/filament/dashboard/styles.blade.php`: one list for light, one for dark, the same gold in both.
@@ -50,6 +50,51 @@ How it works:
 | Live | People in the last 30 minutes, and page titles (Google gives no addresses there) |
 | Clarity figures | Each day covers the 24 hours before it was read. History starts the day the token was added. Rage clicks are per page: Clarity's export does not say on which button |
 | Alerts | Visits, or visits from Google search, 15% or more down on the week before (from 50 sessions); a page with rage clicks in 5 or more visits in a week |
+
+## Search Console, PageSpeed and Meta ads (W3)
+
+```dotenv
+GSC_SITE_URL=https://example.com/
+GSC_OAUTH_CLIENT_ID=
+GSC_OAUTH_CLIENT_SECRET=
+PAGESPEED_API_KEY=
+META_ADS_ACCESS_TOKEN=
+META_AD_ACCOUNT_ID=act_
+META_ADS_BDT_RATE=
+```
+
+Each service works without the others. `PAGESPEED_URLS` is optional: up to four pages with a comma between them; without it the homepage, the shop page and the product most visits start on.
+
+- **Search Console** is connected with a button, because it does not take the service account:
+  1. Google Cloud > Google Auth Platform: set up the consent screen (External), add the scope `https://www.googleapis.com/auth/webmasters.readonly`, then Audience > **Publish app**.
+     While the app is "Testing", Google ends every connection after 7 days; the dashboard warns when that is so.
+  2. Clients > Create client > **Web application**. The redirect address is `APP_URL` + `/admin/search-console/callback`; the SEO tab and `dashboard:check` show it exactly.
+  3. After the `.env` lines: Dashboard > SEO > **Connect Search Console**, with the Google account that owns the property. Google shows a warning that the app is not verified; for the owner's
+     own account that is expected.
+- **PageSpeed:** enable the PageSpeed Insights API and make an API key limited to it (and to the server's IPv4 address; the shop always asks over IPv4).
+- **Meta ads:** a system user with **View performance** on the ad account, and a token with `ads_read` only. Not the Conversions API token. `META_ADS_BDT_RATE` is the taka for one unit of the account's currency.
+- Then `php artisan optimize:clear`, `php artisan dashboard:check`, connect, `php artisan dashboard:sync --force` and `php artisan dashboard:speed --all`.
+
+How it works:
+
+- **The connection** is Google's OAuth with one scope, reading only. The lasting token is encrypted with the application key in the table `dashboard_connections`, never in `.env`, a log or a page. Only a full
+  admin can connect, and only the admin who pressed the button can finish it, within 15 minutes. **Disconnect** ends it at Google and deletes the token and the saved search figures. When Google has
+  ended it, the dashboard says so and stops asking. A changed `APP_KEY` means connecting again.
+- **How often:** Search Console every 6 hours, Meta every hour, both in `dashboard:sync`. PageSpeed in `dashboard:speed`, hourly at :07, one page a run and each page once a day, because Google takes up to a
+  minute for a page.
+- **Pages in Google:** Search Console has no list of indexed pages to download, so each address in the shop's live `sitemap.xml` is looked up: at most 20 a run, each again after three days, up to 1,000 pages.
+
+| Figure | Rule |
+| --- | --- |
+| Google clicks, times shown, click rate, position | Search Console, finished days only: Google is two to three days behind. "Last 7 days" are the newest seven finished ones, and so is "Today", which Google does not have yet |
+| Search terms | Google leaves out rare searches, so they add up to less than the total |
+| Almost on page 1 | Average position 8 to 20, shown 10 times or more, most shown first |
+| Revenue from Google search | Not shown: a visit from Google search leaves no tag on an order |
+| Page speed | Load, shift and response of real visitors over 28 days when Google has enough of them, for the page or the whole site; otherwise Google's own test. The score is always the test |
+| Ad spend | Meta's, in the account's currency × `META_ADS_BDT_RATE`. Days are those of the ad account's time zone |
+| Orders and revenue of a campaign | The shop's own: `utm_campaign` is the campaign's name (capitals do not matter) or number, unless `utm_source` is another platform. Same revenue rule as everywhere. Cancelled orders are left out here, while "Orders by campaign (UTM)" counts every order. Campaigns with one name are one line |
+| Return on ad spend | That revenue ÷ spend. Green from 5×, yellow from 2×, red below. Meta's own figure stands beside it; it also counts people who only saw an ad |
+| Alerts | Search Console needs connecting again; a campaign that spent ৳1,000 or more in 7 days and brought back less (not when no order carries a campaign name) |
 
 ## Deploy: API (first)
 
@@ -135,7 +180,8 @@ cancelled and imported orders.
 - Only the open tab is worked out. If a figure cannot be read, that part says so, the reason goes to the log and the rest of the admin works.
 - `POST /api/shop-events` takes `{type: product_view|add_to_cart, product_id}` or `{type: search, term, results}` and answers 204. 120 a minute per address; at most 500 different
   search terms a day; dropped after 1.5 seconds when the database is busy. Only daily totals are stored. `system:tidy` removes counts older than 800 days.
-- Outside services: `App\Support\Dashboard\Sources` (`GoogleAccount` signs in, `GoogleAnalytics` and `Clarity` ask, `Snapshots` keeps the answers and makes sure only one request asks at a
-  time). `VisitFigures`, `LiveFigures` and `BehaviourFigures` make them into what the page shows. Timeouts: 3 seconds to connect, 8 in all (Clarity 12). W3 can use the same key file.
+- Outside services: `App\Support\Dashboard\Sources` (`GoogleAccount` signs in, `GoogleAnalytics` and `Clarity` ask, `SearchAccount` and `SearchConsole`,
+  `PageSpeed` and `MetaAds` likewise; `Snapshots` keeps the answers and makes sure only one request asks at a time; `SavedRanges` holds the rules for a range of dates). `VisitFigures`, `LiveFigures`, `BehaviourFigures`, `SearchFigures`, `SpeedFigures` and
+  `AdFigures` make them into what the page shows. Timeouts: 3 seconds to connect, 8 in all (Clarity 12, a page lookup 15, PageSpeed 55).
 - `system:tidy` removes saved days older than 800 days and custom dates not looked at for a week.
 - Tests: `php artisan test tests/Feature/Dashboard`. No test calls the real services.
