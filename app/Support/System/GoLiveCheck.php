@@ -323,17 +323,17 @@ final class GoLiveCheck
 
     private static function backup(): array
     {
-        $newest = (new BackupService)->all()[0] ?? null;
+        $newest = (new BackupService)->newestNightly();
 
         if ($newest === null) {
-            return self::row(self::WARN, 'Newest backup', 'none yet (the first is made at 02:30 Dhaka time, or press "Back up now" in Settings > System health)');
+            return self::row(self::WARN, 'Newest nightly backup', 'none yet (the first is made at 02:30 Dhaka time, or press "Back up now" in Settings > System health)');
         }
 
         $hours = (int) abs(now()->diffInHours(Carbon::createFromTimestamp($newest['modified']), true));
         $detail = "{$newest['kind']} backup, {$hours} hour(s) old";
 
         return $hours > (int) config('backup.stale_after_hours')
-            ? self::row(self::FAIL, 'Newest backup', "{$detail}: too old, the nightly backup is not running")
-            : self::row(self::PASS, 'Newest backup', $detail);
+            ? self::row(self::FAIL, 'Newest nightly backup', "{$detail}: too old, the nightly backup is not running")
+            : self::row(self::PASS, 'Newest nightly backup', $detail);
     }
 }

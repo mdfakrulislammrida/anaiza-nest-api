@@ -112,9 +112,28 @@ final class BackupService
             $found[] = ['name' => $file, 'kind' => $match[1], 'size' => (int) filesize($path), 'modified' => (int) filemtime($path)];
         }
 
-        usort($found, fn (array $a, array $b): int => strcmp($b['name'], $a['name']));
+        // By the moment in the name (its last 19 characters, "20261228-023009.zip"), not the whole name: that would put every weekly one before every
+        // daily one, however old. A weekly one is a copy of that night's daily one, so they share a moment; the daily one goes first.
+        usort($found, fn (array $a, array $b): int => [substr($b['name'], -19), $a['kind']] <=> [substr($a['name'], -19), $b['kind']]);
 
         return $found;
+    }
+
+    /**
+     * The newest backup the nightly job made (daily, or the weekly copy of one), or null. One made by hand does not count: it says nothing about
+     * whether the job still runs.
+     *
+     * @return array{name: string, kind: string, size: int, modified: int}|null
+     */
+    public function newestNightly(): ?array
+    {
+        foreach ($this->all() as $backup) {
+            if ($backup['kind'] !== 'manual') {
+                return $backup;
+            }
+        }
+
+        return null;
     }
 
     /**

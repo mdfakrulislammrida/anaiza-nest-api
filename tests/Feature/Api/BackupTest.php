@@ -166,6 +166,24 @@ class BackupTest extends TestCase
         $this->assertNotContains('anaiza-weekly-20260801-023000.zip', $kept);
     }
 
+    public function test_the_list_is_newest_first_by_time_whatever_the_kind(): void
+    {
+        $this->fakeBackup('weekly', '20261227-023007');
+        $this->fakeBackup('daily', '20261227-023007');
+        $this->fakeBackup('daily', '20261228-023009');
+        $this->fakeBackup('manual', '20261228-223000');
+        $this->fakeBackup('manual', '20261226-120000');
+
+        $this->assertSame([
+            'anaiza-manual-20261228-223000.zip',
+            'anaiza-daily-20261228-023009.zip',
+            'anaiza-daily-20261227-023007.zip',
+            'anaiza-weekly-20261227-023007.zip',
+            'anaiza-manual-20261226-120000.zip',
+        ], $this->names());
+        $this->assertSame('anaiza-daily-20261228-023009.zip', (new BackupService)->newestNightly()['name']);
+    }
+
     public function test_only_our_own_backups_can_be_named(): void
     {
         $this->fakeBackup('daily', '20260101-020000');

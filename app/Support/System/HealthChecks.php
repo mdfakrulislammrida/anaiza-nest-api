@@ -154,7 +154,7 @@ final class HealthChecks
         }
 
         $backups = new BackupService;
-        $newest = $backups->all()[0] ?? null;
+        $newest = $backups->newestNightly();
         $last = SystemEvents::latest('backup');
 
         if ($last !== null && $last->level === 'error') {
@@ -162,14 +162,14 @@ final class HealthChecks
         }
 
         if ($newest === null) {
-            return self::row('backup', 'Nightly backup', self::WARN, 'No backup has been made yet.', 'The first one is made at 02:30 Dhaka time, or press "Back up now" on this page.');
+            return self::row('backup', 'Nightly backup', self::WARN, 'No nightly backup has been made yet.', 'The first one is made at 02:30 Dhaka time. Until then, press "Back up now" on this page.');
         }
 
         $age = now()->diffInHours(Carbon::createFromTimestamp($newest['modified']), true);
-        $detail = 'Newest: '.self::ago(Carbon::createFromTimestamp($newest['modified'])).', '.BackupService::megabytes($newest['size']).'; '.count($backups->all()).' kept.';
+        $detail = 'Newest nightly one: '.self::ago(Carbon::createFromTimestamp($newest['modified'])).', '.BackupService::megabytes($newest['size']).'; '.count($backups->all()).' kept.';
 
         if ($age > (int) config('backup.stale_after_hours')) {
-            return self::row('backup', 'Nightly backup', self::FAIL, $detail, 'The newest backup is too old: the nightly job is not running. Check the cron line, then press "Back up now".');
+            return self::row('backup', 'Nightly backup', self::FAIL, $detail, 'The nightly job is not running. Check the cron line, and press "Back up now" to have a fresh copy meanwhile. This stays until a nightly backup is made again.');
         }
 
         if (! config('backup.sftp.enabled')) {

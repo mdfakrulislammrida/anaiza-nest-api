@@ -16,6 +16,8 @@ Kept: the last 7 nightly backups, the last 4 weekly ones (made on Sundays), and 
 
 A backup the server cannot finish (disk nearly full, zip not available) is written to **Settings > System health** and emailed to the shop's alert address.
 
+System health also says when the newest **nightly** backup (daily or weekly) is more than 36 hours old. One made by hand does not count there, so it cannot hide a nightly job that has stopped.
+
 ## Getting a copy off the server
 
 A backup that lives only on the server it protects is lost with the server.
