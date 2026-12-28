@@ -81,6 +81,24 @@
     .wpd-boxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     .wpd-boxes > div { background: var(--box); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
     .wpd-boxes b { font-size: 18px; overflow-wrap: anywhere; }
+    .wpd-live { display: flex; width: fit-content; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--pill); font-size: 13px; }
+    .wpd-live i { width: 8px; height: 8px; border-radius: 50%; background: #22C55E; animation: wpd-pulse 1.6s ease-out infinite; }
+    .wpd-live i.is-off { background: var(--soft); animation: none; }
+    @keyframes wpd-pulse { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .55); } 100% { box-shadow: 0 0 0 9px rgba(34, 197, 94, 0); } }
+    .wpd-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+    .wpd-source { color: var(--soft); font-size: 12px; }
+    .wpd-badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn); }
+    .wpd-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; color: var(--pill); }
+    .wpd-big b { font-size: 52px; line-height: 1; font-weight: 700; letter-spacing: -.04em; color: var(--text); }
+    .wpd-minutes { display: flex; align-items: flex-end; gap: 3px; height: 64px; }
+    .wpd-minutes i { flex: 1; min-width: 0; background: var(--soft); opacity: .45; border-radius: 3px 3px 0 0; }
+    .wpd-minutes i:last-child { background: var(--gold); opacity: 1; }
+    .wpd-ends { display: flex; justify-content: space-between; margin-top: -6px; font-size: 11px; color: var(--soft); }
+    .wpd-page { display: flex; flex-direction: column; gap: 6px; }
+    .wpd-page > :first-child { display: flex; justify-content: space-between; gap: 12px; }
+    .wpd-page > :first-child span { min-width: 0; overflow-wrap: anywhere; }
+    .wpd-meter { height: 6px; background: var(--track); border-radius: 3px; }
+    .wpd-meter > div { height: 100%; min-width: 2px; background: var(--gold); border-radius: 3px; }
     .wpd-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     @media (max-width: 767px) {
         .wpd { gap: 14px; }
@@ -101,5 +119,5 @@
         .wpd td:first-child { grid-column: 1 / -1; font-weight: 500; }
         .wpd td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: var(--soft); }
     }
-    @media (prefers-reduced-motion: reduce) { .wpd-body.is-loading { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .wpd-body.is-loading { transition: none; } .wpd-live i { animation: none; } }
 </style>

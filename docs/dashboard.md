@@ -1,16 +1,55 @@
-# The website dashboard (phase W1)
+# The website dashboard (phases W1 and W2)
 
-Admin > Dashboard. Seven tabs, a "Needs attention" strip, and Today / 7 days / 30 days / custom dates (up to 366 days). W1 uses only the shop's own database.
-Google Analytics and Clarity come in W2; Search Console, PageSpeed and Meta ads in W3. Until then those places say "Not connected yet".
+Admin > Dashboard. Seven tabs, a "Needs attention" strip, and Today / 7 days / 30 days / custom dates (up to 366 days). Orders, money, products and
+delivery come from the shop's own database (W1); visits from Google Analytics and behaviour from Microsoft Clarity (W2). Search Console, PageSpeed and Meta ads come in W3;
+until then those places say "Not connected yet".
 
 - **Who sees it:** full admins only (users with no role). Staff with a role get a plain welcome with no figures, whatever their permissions. Before this, every
   staff login could see total sales.
-- **No key is needed.** `DASHBOARD_RETURN_COST` is optional: a returned parcel costs ৳100 unless it is set.
+- **Keys are optional.** Without them the shop's own figures all work. See "Google Analytics and Clarity" below. `DASHBOARD_RETURN_COST` is optional too: a returned parcel
+  costs ৳100 unless it is set.
 - **Look:** light or dark with the admin's own theme switch (user menu, top right), across the whole width beside the menu. The colours are in
   `resources/views/filament/dashboard/styles.blade.php`: one list for light, one for dark, the same gold in both.
 - **The admin menu** can be folded to its icons on a desktop (arrow beside the logo). Each browser remembers it; a phone keeps its own sliding menu.
 - **Two parts:** the API (this repository) and a small storefront update. Views, adds to cart and site searches are counted from the moment the storefront update is live;
   there is no history from before.
+
+## Google Analytics and Clarity (W2)
+
+Three lines in `.env` on the server (never in git, never in a chat):
+
+```dotenv
+GOOGLE_DASHBOARD_KEY_FILE=/full/path/outside/the/website/key.json
+GA4_PROPERTY_ID=
+CLARITY_API_TOKEN=
+```
+
+- **Google:** in a Google Cloud project with the **Google Analytics Data API** enabled, make a service account and a JSON key for it. Put the file outside the website and project
+  folders with `chmod 600`. Give the account's email the **Viewer** role on the GA4 property. `GA4_PROPERTY_ID` is the property's number, not the `G-...` id.
+- **Clarity:** Settings > Data Export > Generate new API token (needs a project admin).
+- Then `php artisan optimize:clear`, `php artisan dashboard:check` (tries each one, never prints a key) and `php artisan dashboard:sync --force` (fills the page now instead of within 15 minutes).
+
+How it works:
+
+- **The page never waits for either.** `dashboard:sync`, on the existing cron line, asks Google every 15 minutes for Today, 7 days and 30 days, and Clarity once a day just after midnight
+  in Dhaka. The answers are kept in the table `dashboard_snapshots`. Custom dates are fetched after the page has opened, then kept.
+- **Live visitors** are asked for only while someone has the dashboard open: one shared question every 30 seconds, however many people look.
+- **When one fails**, the last good figures stay with "updated ..." and, when they are too old (45 minutes for Google, 36 hours for Clarity, 2 minutes for the live count), a **Stale** badge and the reason.
+  The log gets one line for each new reason.
+- **Read only.** Google is asked with the `analytics.readonly` scope; Clarity's export can only read. No visitor is stored: only totals, and page addresses without their query.
+- **Clarity allows 10 calls a day.** The shop makes 2 a day and never more than 8 in 24 hours, failed ones and `dashboard:check` (1 call) included.
+
+| Figure | Rule |
+| --- | --- |
+| Visitors, sessions, page views | Google Analytics. Google leaves out people who block it or refuse analytics cookies, and is a few hours behind |
+| Changes on those | When the dates end today: the full days up to yesterday against the same days before. Today alone is not compared |
+| Engaged sessions | Google's own rule: 10 seconds or longer, or two pages, or a key event |
+| Conversion rate | Orders that were not cancelled (the shop's own count) ÷ Google's sessions |
+| Shopping funnel | People, from Google's `view_item`, `add_to_cart` and `begin_checkout`. Its purchases are not used: a bKash, Nagad or Rocket order sends Google none. Orders are the shop's own |
+| Where visitors come from / where orders come from | Two tables on purpose: Google sorts visits, the shop sorts orders by the campaign tags on them, and the two do not match line by line |
+| Live | People in the last 30 minutes, and page titles (Google gives no addresses there) |
+| Clarity figures | Each day covers the 24 hours before it was read. History starts the day the token was added. Rage clicks are per page: Clarity's export does not say on which button |
+| Alerts | Visits, or visits from Google search, 15% or more down on the week before (from 50 sessions); a page with rage clicks in 5 or more visits in a week |
 
 ## Deploy: API (first)
 
@@ -96,4 +135,7 @@ cancelled and imported orders.
 - Only the open tab is worked out. If a figure cannot be read, that part says so, the reason goes to the log and the rest of the admin works.
 - `POST /api/shop-events` takes `{type: product_view|add_to_cart, product_id}` or `{type: search, term, results}` and answers 204. 120 a minute per address; at most 500 different
   search terms a day; dropped after 1.5 seconds when the database is busy. Only daily totals are stored. `system:tidy` removes counts older than 800 days.
-- Tests: `php artisan test tests/Feature/Dashboard`.
+- Outside services: `App\Support\Dashboard\Sources` (`GoogleAccount` signs in, `GoogleAnalytics` and `Clarity` ask, `Snapshots` keeps the answers and makes sure only one request asks at a
+  time). `VisitFigures`, `LiveFigures` and `BehaviourFigures` make them into what the page shows. Timeouts: 3 seconds to connect, 8 in all (Clarity 12). W3 can use the same key file.
+- `system:tidy` removes saved days older than 800 days and custom dates not looked at for a week.
+- Tests: `php artisan test tests/Feature/Dashboard`. No test calls the real services.

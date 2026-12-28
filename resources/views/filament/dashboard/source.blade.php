@@ -1,0 +1,2 @@
+{{-- Where a panel's figures come from and how old they are. In one piece, so it can stand inside a sentence. --}}
+<span class="wpd-source">{{ $source->name }}{{ isset($days) ? ' · '.$days : '' }}{{ $source->updated ? ' · updated '.$source->updated : '' }}@if ($source->stale)<span class="wpd-badge" title="{{ $source->problem ?? 'Not refreshed for a while' }}">Stale</span>@endif</span>

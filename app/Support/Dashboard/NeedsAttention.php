@@ -39,6 +39,13 @@ final class NeedsAttention
             $alerts[] = self::line('“'.$search['term'].'” searched '.$search['searches'].' times this week, nothing found', 'warn', tab: 'products');
         }
 
+        // Saved figures of outside services: without them the shop's own lines above still show.
+        foreach ([VisitFigures::alerts(...), BehaviourFigures::alerts(...)] as $outside) {
+            foreach (rescue($outside, []) as $alert) {
+                $alerts[] = self::line($alert['text'], 'bad', tab: $alert['tab']);
+            }
+        }
+
         return $alerts;
     }
 

@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Support\Dashboard\BehaviourFigures;
+use App\Support\Dashboard\DashboardRange;
+use App\Support\Dashboard\Sources\Clarity;
+use App\Support\Dashboard\Sources\GoogleAnalytics;
+use App\Support\Dashboard\VisitFigures;
+use App\Support\System\TaskBudget;
+use Illuminate\Console\Command;
+
+/**
+ * Keeps the dashboard's outside figures fresh, so the page never has to wait for them. A service that fails is left alone until the next run; the page shows the last
+ * good figures and says so.
+ */
+class SyncDashboard extends Command
+{
+    protected $signature = 'dashboard:sync {--force : also ask again for what was tried a moment ago}';
+
+    protected $description = 'Refresh the website dashboard\'s figures from Google Analytics and Microsoft Clarity (only what is due).';
+
+    public function handle(): int
+    {
+        $until = TaskBudget::until();
+        $force = (bool) $this->option('force');
+
+        if (! GoogleAnalytics::configured()) {
+            $this->line('Google Analytics: not connected.');
+        } else {
+            foreach (['today', '7d', '30d'] as $range) {
+                // Under the 15 minutes between two runs, so a run is never "too early"; a failure is not repeated within one run.
+                if (microtime(true) >= $until || ! $this->tell("Google Analytics, {$range}", VisitFigures::refresh(DashboardRange::make($range), $force ? 0 : 600))) {
+                    break;
+                }
+            }
+        }
+
+        if (! Clarity::configured()) {
+            $this->line('Microsoft Clarity: not connected.');
+        } elseif (! BehaviourFigures::due()) {
+            $this->line('Microsoft Clarity: already read today.');
+        } elseif (microtime(true) + 2 * Clarity::TIMEOUT <= $until + 5) {
+            // Only with time for its two calls; otherwise the next run does it.
+            $this->tell('Microsoft Clarity', $force ? BehaviourFigures::refresh(0) : BehaviourFigures::refresh());
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function tell(string $what, bool $worked): bool
+    {
+        $this->line($what.': '.($worked ? 'up to date.' : 'could not be read. "php artisan dashboard:check" says why.'));
+
+        return $worked;
+    }
+}

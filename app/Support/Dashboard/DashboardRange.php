@@ -55,6 +55,11 @@ final class DashboardRange
         return (int) Carbon::parse($this->from)->diffInDays(Carbon::parse($this->to)) + 1;
     }
 
+    public function endsToday(): bool
+    {
+        return $this->to === Dhaka::day();
+    }
+
     public function previous(): self
     {
         $days = $this->length();
@@ -109,7 +114,7 @@ final class DashboardRange
         return $day !== null && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $day, $m) === 1 && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
     }
 
-    private static function shift(string $day, int $days): string
+    public static function shift(string $day, int $days): string
     {
         return Carbon::parse($day)->addDays($days)->toDateString();
     }
