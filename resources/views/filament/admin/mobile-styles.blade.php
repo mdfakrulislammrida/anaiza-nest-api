@@ -13,12 +13,22 @@
 <script>
     /*
         On a phone the sidebar starts shut and is shut again on every page load, so tapping a link in it leaves it closed (Filament otherwise opens it
-        on a first visit and remembers that). The menu button opens it. From 1024 px up Filament's own memory is left alone.
+        on a first visit and remembers that). The menu button opens it. From 1024 px up the menu is as this browser last left it, open or folded to icons:
+        Filament keeps both in one place, so the desktop's choice is put aside while the window is narrow and put back when it is wide again.
     */
     (function () {
         try {
+            var kept = localStorage.getItem('anaizaDesktopSidebar');
+
             if (window.matchMedia('(max-width: 1023.98px)').matches) {
+                if (kept === null) {
+                    localStorage.setItem('anaizaDesktopSidebar', localStorage.getItem('isOpen') === 'false' ? 'false' : 'true');
+                }
+
                 localStorage.setItem('isOpen', 'false');
+            } else if (kept !== null) {
+                localStorage.setItem('isOpen', kept);
+                localStorage.removeItem('anaizaDesktopSidebar');
             }
         } catch (error) {
             // Storage may be blocked; the sidebar then behaves as Filament does by default.

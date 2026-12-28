@@ -78,6 +78,9 @@ class AdminPanelProvider extends PanelProvider
                 // The Pre-order status badge: a colour no other status uses.
                 'preorder' => Color::Violet,
             ])
+            // On a desktop the menu can be folded to its icons (each with its name as a tooltip). Filament remembers it in the browser; a phone keeps its own
+            // sliding menu (see mobile-styles.blade.php).
+            ->sidebarCollapsibleOnDesktop()
             // Registered explicitly (rather than relying on each resource's
             // string $navigationGroup alone) so every group can start
             // collapsed -- the plain string form doesn't support that.
