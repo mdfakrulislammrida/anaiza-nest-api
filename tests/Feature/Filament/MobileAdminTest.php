@@ -185,6 +185,7 @@ class MobileAdminTest extends TestCase
 
         $this->assertStringContainsString("localStorage.setItem('isOpen', 'false')", $html);
         $this->assertStringContainsString('(max-width: 1023.98px)', $html, 'only below 1024 px: a desktop keeps Filament\'s own memory');
+        $this->assertStringContainsString("localStorage.setItem('isOpen', kept)", $html, 'a menu folded on a desktop is folded again after the window was narrow');
         $this->assertStringContainsString('.am-desktop-only', $html);
         $this->assertStringContainsString('.md\\:table-cell', $html, 'Filament\'s prebuilt CSS lacks this class');
         // The compact desktop styles are untouched.

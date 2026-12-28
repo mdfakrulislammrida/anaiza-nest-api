@@ -6,6 +6,8 @@ use App\Filament\Pages\Dashboard;
 use App\Models\Role;
 use App\Models\User;
 use Closure;
+use Filament\Facades\Filament;
+use Filament\Navigation\NavigationGroup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -94,6 +96,57 @@ class DashboardPageTest extends TestCase
         }
 
         Livewire::test(Dashboard::class)->call('openTab', 'sales')->call('choose', '7d')->assertSee('Welcome, Rima')->assertDontSee('1,234')->assertDontSee('Lifetime');
+    }
+
+    public function test_the_colours_follow_the_admin_theme_and_none_is_forced(): void
+    {
+        $this->admin();
+        $html = $this->get('/admin')->assertOk()->getContent();
+        $css = view('filament.dashboard.styles')->render();
+
+        $this->assertStringContainsString($css, $html);
+        $this->assertSame(1, preg_match('/^ {4}\.wpd \{([^}]*)\}/m', $css, $light));
+        $this->assertSame(1, preg_match('/^ {4}\.dark \.wpd \{([^}]*)\}/m', $css, $dark));
+        $this->assertStringContainsString('color-scheme: light', $light[1]);
+        $this->assertStringContainsString('color-scheme: dark', $dark[1]);
+
+        // Every colour that changes has both versions; the gold accent is one and the same.
+        $names = fn (string $block): array => collect(preg_match_all('/(--[a-z-]+):/', $block, $found) ? $found[1] : [])->sort()->values()->all();
+        $this->assertSame($names($light[1]), collect([...$names($dark[1]), '--gold'])->sort()->values()->all());
+        $this->assertStringContainsString('--gold: #F5A524', $light[1]);
+
+        // Light, dark and system are all on offer, and the page takes no side.
+        $this->assertStringContainsString("localStorage.getItem('theme') ?? 'system'", $html);
+        $this->assertStringContainsString('fi-theme-switcher', $html);
+    }
+
+    public function test_the_page_uses_the_whole_width_and_other_pages_keep_theirs(): void
+    {
+        $this->admin();
+        $main = fn (string $path): string => preg_match('/<main\s+class="([^"]*)"/', $this->get($path)->assertOk()->getContent(), $found) ? $found[1] : '';
+
+        $this->assertStringContainsString('max-w-full', $main('/admin'));
+        $this->assertStringContainsString('max-w-7xl', $main('/admin/orders'));
+    }
+
+    public function test_the_menu_folds_to_icons_on_a_desktop_and_every_item_has_one(): void
+    {
+        $this->admin();
+        $panel = Filament::getPanel('admin');
+
+        $this->assertTrue($panel->isSidebarCollapsibleOnDesktop());
+        $this->assertFalse($panel->isSidebarFullyCollapsibleOnDesktop());
+
+        foreach (['/admin', '/admin/orders'] as $path) {
+            $this->get($path)->assertOk()->assertSee('Collapse sidebar')->assertSee('Expand sidebar');
+        }
+
+        $items = collect(Filament::getNavigation())->flatMap(fn (NavigationGroup $group) => $group->getItems());
+        $this->assertGreaterThan(30, $items->count());
+
+        foreach ($items as $item) {
+            $this->assertNotEmpty($item->getIcon(), $item->getLabel().' would be an empty space in the folded menu');
+        }
     }
 
     public function test_a_visitor_is_sent_to_sign_in(): void

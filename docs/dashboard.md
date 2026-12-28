@@ -6,10 +6,16 @@ Google Analytics and Clarity come in W2; Search Console, PageSpeed and Meta ads 
 - **Who sees it:** full admins only (users with no role). Staff with a role get a plain welcome with no figures, whatever their permissions. Before this, every
   staff login could see total sales.
 - **No key is needed.** `DASHBOARD_RETURN_COST` is optional: a returned parcel costs ৳100 unless it is set.
+- **Look:** light or dark with the admin's own theme switch (user menu, top right), across the whole width beside the menu. The colours are in
+  `resources/views/filament/dashboard/styles.blade.php`: one list for light, one for dark, the same gold in both.
+- **The admin menu** can be folded to its icons on a desktop (arrow beside the logo). Each browser remembers it; a phone keeps its own sliding menu.
 - **Two parts:** the API (this repository) and a small storefront update. Views, adds to cart and site searches are counted from the moment the storefront update is live;
   there is no history from before.
 
 ## Deploy: API (first)
+
+> The live server gets its updates as zip packages, each with its own README. **Do not use the `git pull` and `git checkout` steps below there**: its git version is
+> older than its files. They are for a server that is updated with git.
 
 About a minute; no maintenance mode needed. No new Composer package, no `.env` change, no new cron line.
 

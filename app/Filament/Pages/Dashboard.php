@@ -15,6 +15,7 @@ use App\Support\Dashboard\Show;
 use App\Support\Dhaka;
 use Closure;
 use Filament\Pages\Dashboard as BaseDashboard;
+use Filament\Support\Enums\MaxWidth;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 
@@ -60,6 +61,12 @@ class Dashboard extends BaseDashboard
     public function getHeading(): string
     {
         return '';
+    }
+
+    /** The whole width beside the menu; the other pages keep the admin's usual width. */
+    public function getMaxContentWidth(): MaxWidth
+    {
+        return MaxWidth::Full;
     }
 
     public function getWidgets(): array
