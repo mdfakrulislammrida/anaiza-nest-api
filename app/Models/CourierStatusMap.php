@@ -21,8 +21,19 @@ class CourierStatusMap extends Model
         'none' => 'Nothing (just show it)',
         'shipped' => 'The order is shipped (moves it forward only)',
         'delivered' => 'The order is delivered',
-        'partial' => 'Partly delivered (tell me, change nothing)',
+        'partial' => 'Partly delivered (flag it, tell me, change nothing)',
         'returned' => 'Returned or cancelled by the courier (flag it, tell me)',
+        // A parcel the courier is bringing back: the order becomes Returned at once. Its stock goes back only when someone presses "Received back".
+        'return' => 'Coming back: the order becomes Returned (stock waits for "Received back")',
+        'hold' => 'On hold (flag it, change nothing)',
+        'pickup_problem' => 'Pickup cancelled or failed (flag it, change nothing)',
+    ];
+
+    /** The courier flag each effect puts on an order (orders.courier_flag); any other effect clears it. */
+    public const FLAGS = [
+        'hold' => 'on_hold',
+        'pickup_problem' => 'pickup_problem',
+        'partial' => 'partial',
     ];
 
     protected $guarded = ['id'];

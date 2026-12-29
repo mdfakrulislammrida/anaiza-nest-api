@@ -22,7 +22,9 @@ use Illuminate\Support\Facades\DB;
  *    final (delivered, partly delivered, cancelled, as the map says) nothing more changes it.
  *  - "Delivered" sets the order Delivered (which sends the delivered email once and starts the review timer), and only for
  *    a status the map marks final: a rider's own word (Steadfast's *_approval_pending) never delivers anything.
- *  - Returned or cancelled by the courier flags the order and tells the owner. Stock and refunds are never touched.
+ *  - Returned or cancelled by the courier flags the order and tells the owner. A parcel coming back (Pathao Return, paid_return) makes the order
+ *    Returned at once (never from Delivered or Cancelled). Stock goes back only when someone presses "Received back"; refunds are never touched.
+ *  - On hold, pickup cancelled or failed, partly delivered: a flag on the order (Orders list, Needs attention), nothing else; a later status clears it.
  *  - "Update order status from courier automatically" (Settings > Courier) off: the report is kept and shown, and nothing on the order
  *    changes (no status, no cash, no end of checking).
  *  - Every change the courier makes to an order is a line in its Courier history that names where it came from ("Steadfast webhook",
@@ -40,6 +42,9 @@ final class CourierStatusApplier
 
     /** A status known for longer than this is old news: a change it causes tells no customer. */
     public const FRESH_HOURS = 24;
+
+    /** courier_effect_status for a status an order already held when its meaning was added: left for the owner to apply (see the migration). */
+    public const HELD_PREFIX = 'held:';
 
     /**
      * @param  bool  $forceArmed  act on the mapping even if it is not armed (only the owner's own --apply does this)
@@ -88,10 +93,15 @@ final class CourierStatusApplier
 
             // The same news again (or news we already hold that has only now been switched on).
             if ($key === CourierStatusMap::normalise((string) $row->courier_status)) {
-                $row->forceFill(self::checked($row))->saveQuietly();
+                // A status stored while it was still "Unknown" takes the meaning it has been given since.
+                $row->forceFill(self::checked($row) + ['courier_status_text' => $map->stage, 'courier_status_rank' => $map->rank ?? $row->courier_status_rank])->saveQuietly();
                 $changed = false;
 
-                if ($automatic && $live && $row->courier_effect_status !== $key) {
+                // A status the shop already held when its meaning was added (marked "held:" by the migration) is not acted on by a repeat of
+                // the same news: only the owner's own couriers:preview-effects --apply does that (forceArmed). A new status is acted on as usual.
+                $held = ! $forceArmed && $row->courier_effect_status === self::HELD_PREFIX.$key;
+
+                if ($automatic && $live && ! $held && $row->courier_effect_status !== $key) {
                     $changed = self::effects($row, $courier, $act, $source, $raw, self::oldNews($row, $raw) && ! $notifyOld, quiet: true);
                     $row->forceFill(['courier_effect_status' => $key])->saveQuietly();
                 }
@@ -163,7 +173,7 @@ final class CourierStatusApplier
      * What a stored courier status would do to an order if its mapping acted now. Nothing is written. This is the one place that knows what
      * an effect may do; applying it and the preview both read it.
      *
-     * @return array{to: ?string, blocked: bool, flag: bool, cash: bool}
+     * @return array{to: ?string, blocked: bool, flag: bool, cash: bool, courier_flag: ?string}
      */
     public static function plan(Order $order, CourierStatusMap $map): array
     {
@@ -180,7 +190,14 @@ final class CourierStatusApplier
         $cash = $map->is_final && $map->marks_cod_collected && $order->payment_status === 'cod' && $order->cod_collected_at === null
             && ! in_array($statusAfter, ['cancelled', 'returned'], true);
 
-        return ['to' => $to, 'blocked' => $blocked, 'flag' => $map->effect === 'returned' && $order->courier_returned_at === null, 'cash' => $cash];
+        return [
+            'to' => $to,
+            'blocked' => $blocked,
+            'flag' => in_array($map->effect, ['returned', 'return'], true) && $order->courier_returned_at === null,
+            'cash' => $cash,
+            // On hold, pickup cancelled or failed, partly delivered: a note on the order, nothing else. Any other status clears it.
+            'courier_flag' => CourierStatusMap::FLAGS[$map->effect] ?? null,
+        ];
     }
 
     /** True when the shop has held this status on the order for longer than a day: whatever it changes now is a catch-up, not news. */
@@ -222,6 +239,8 @@ final class CourierStatusApplier
     private const MOVES = [
         'shipped' => ['to' => 'shipped', 'from' => ['pending', 'processing']],
         'delivered' => ['to' => 'delivered', 'from' => ['pending', 'processing', 'shipped']],
+        // A parcel coming back: never from Delivered (a return after delivery is left for a person), never from Cancelled.
+        'return' => ['to' => 'returned', 'from' => ['pending', 'processing', 'shipped']],
     ];
 
     /**
@@ -247,7 +266,9 @@ final class CourierStatusApplier
             }
 
             $changed = true;
-            self::event($order, $courier, $source, 'order_status', $raw, $by.' moved the order from '.$nice($was).' to '.$nice($plan['to']).' (courier status "'.$raw.'").'.($mute ? ' The report is more than '.self::FRESH_HOURS.' hours old, so no customer email was sent.' : ''));
+            self::event($order, $courier, $source, 'order_status', $raw, $by.' moved the order from '.$nice($was).' to '.$nice($plan['to']).' (courier status "'.$raw.'").'
+                .($plan['to'] === 'returned' ? ' Stock was not put back and no money was recorded: press "Received back" when the parcel is in your hands.' : '')
+                .($mute ? ' The report is more than '.self::FRESH_HOURS.' hours old, so no customer email was sent.' : ''));
 
             // A delivery found late must not start a review request out of the blue.
             if ($mute && $plan['to'] === 'delivered' && $order->review_request_status === null) {
@@ -262,7 +283,19 @@ final class CourierStatusApplier
             $changed = true;
         }
 
-        if (in_array($map->effect, ['returned', 'partial'], true)) {
+        // On hold, pickup cancelled or failed, partly delivered: put on the order (the Orders list and Needs attention show it), or taken off
+        // when a later status says something else. Nothing else about the order changes.
+        if ($plan['courier_flag'] !== $order->courier_flag) {
+            $was = $order->courier_flag;
+            $order->forceFill(['courier_flag' => $plan['courier_flag'], 'courier_flag_at' => $plan['courier_flag'] === null ? null : now()])->saveQuietly();
+            $changed = true;
+
+            self::event($order, $courier, $source, 'courier_flag', $raw, $plan['courier_flag'] !== null
+                ? $by.' flagged the order: '.Order::COURIER_FLAGS[$plan['courier_flag']].' (courier status "'.$raw.'"). Nothing else was changed.'
+                : $by.' cleared the flag "'.(Order::COURIER_FLAGS[$was] ?? $was).'" (courier status "'.$raw.'").');
+        }
+
+        if (in_array($map->effect, ['returned', 'partial', 'return'], true)) {
             CourierAlerts::parcelProblem($order, $courier, $map);
         }
 

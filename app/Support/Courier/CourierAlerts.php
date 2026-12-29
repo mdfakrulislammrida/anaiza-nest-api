@@ -42,7 +42,9 @@ final class CourierAlerts
             [
                 "{$name} reports order #{$order->id}: {$map->stage}.",
                 '',
-                'Nothing was changed for you: stock is not put back and no refund is made. Those are yours to decide.',
+                $map->effect === 'return' && $order->status === 'returned'
+                    ? 'The order is now Returned. Its stock is not put back and no money is recorded: press "Received back" on the order when the parcel is in your hands.'
+                    : 'Nothing was changed for you: stock is not put back and no refund is made. Those are yours to decide.',
             ],
             ['Open the order' => url('/admin/orders/'.$order->id.'/edit')],
         );

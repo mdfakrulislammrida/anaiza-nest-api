@@ -26,6 +26,11 @@ class OrderObserver
                 $order->forceFill(['delivered_at' => now()])->saveQuietly();
             }
 
+            // When it became Returned (by a courier's return or by hand): from then it waits for "Received back" before its stock goes back.
+            if ($order->status === 'returned' && $order->returned_at === null) {
+                $order->forceFill(['returned_at' => now()])->saveQuietly();
+            }
+
             // A catch-up for old courier news changes the order without writing to the customer.
             if (! $order->quietStatusChange) {
                 TransactionalEmails::orderStatusChanged($order);

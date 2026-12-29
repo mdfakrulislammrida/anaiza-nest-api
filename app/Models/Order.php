@@ -109,6 +109,9 @@ class Order extends Model
             'courier_next_sync_at' => 'datetime',
             'courier_final_at' => 'datetime',
             'courier_returned_at' => 'datetime',
+            'returned_at' => 'datetime',
+            'return_received_at' => 'datetime',
+            'courier_flag_at' => 'datetime',
             'courier_last_error_at' => 'datetime',
             'cod_collected_at' => 'datetime',
             'cod_amount_sent' => 'integer',
@@ -186,6 +189,40 @@ class Order extends Model
     public function scopeNotLegacy(Builder $query): void
     {
         $query->where(fn (Builder $q) => $q->whereNull('source')->orWhere('source', '!=', self::SOURCE_LEGACY));
+    }
+
+    /** What a courier status asks someone to look at, without changing the order (orders.courier_flag). */
+    public const COURIER_FLAGS = [
+        'on_hold' => 'On hold',
+        'pickup_problem' => 'Pickup cancelled or failed',
+        'partial' => 'Partly delivered',
+    ];
+
+    /**
+     * Returned since this was built (a courier's return or by hand) and nobody has pressed "Received back" yet: the parcel may still be on its
+     * way, and its stock is not back. Orders returned before (no returned_at) are left as they were.
+     */
+    public function awaitingReturnReceipt(): bool
+    {
+        return $this->status === 'returned' && $this->returned_at !== null && $this->return_received_at === null && ! $this->isLegacy();
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     */
+    public function scopeAwaitingReturnReceipt(Builder $query): void
+    {
+        $query->notLegacy()->where('status', 'returned')->whereNotNull('returned_at')->whereNull('return_received_at');
+    }
+
+    /**
+     * Orders with a courier flag (on hold, pickup cancelled or failed, partly delivered), still open.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeCourierFlagged(Builder $query, string $flag): void
+    {
+        $query->notLegacy()->where('courier_flag', $flag)->whereNotIn('status', ['delivered', 'cancelled', 'returned']);
     }
 
     /** Booked with a courier (its consignment id may be missing only after a lost answer from Steadfast). */

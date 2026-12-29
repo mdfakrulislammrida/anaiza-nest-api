@@ -132,11 +132,11 @@ class PathaoStatusArmingTest extends TestCase
         $first = PathaoStatusPreset::seed();
         $second = PathaoStatusPreset::seed();
 
-        $this->assertSame(9, $first['filled']);
+        $this->assertSame(count(PathaoStatusPreset::rows()), $first['filled']);
         $this->assertSame(0, $second['filled'] + $second['added'], 'a second run changes nothing');
         $this->assertSame($before, Order::query()->orderBy('id')->get()->map->getAttributes()->all(), 'not one order changed');
         $this->assertSame($events, CourierEvent::query()->count());
-        $this->assertSame(9, CourierStatusMap::query()->where('courier', 'pathao')->count());
+        $this->assertSame(count(PathaoStatusPreset::rows()), CourierStatusMap::query()->where('courier', 'pathao')->count());
         $this->assertSame('shipped', $delivered->fresh()->status);
         $this->assertSame('processing', $transit->fresh()->status);
         Mail::assertNothingSent();
