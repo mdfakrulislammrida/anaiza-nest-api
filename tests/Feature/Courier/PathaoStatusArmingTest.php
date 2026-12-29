@@ -98,7 +98,7 @@ class PathaoStatusArmingTest extends TestCase
 
         $delivered = $this->row('Delivered');
         $this->assertTrue($delivered->is_final);
-        $this->assertTrue($delivered->marks_cod_collected);
+        $this->assertFalse($delivered->marks_cod_collected, 'no courier status records cash');
         $this->assertSame(100, $delivered->rank);
         $this->assertSame(CourierStatusMap::query()->where('courier', 'steadfast')->where('courier_status', 'delivered')->value('rank'), $delivered->rank, 'the same place as Steadfast');
         $this->assertFalse($this->row('In_Transit')->is_final);
@@ -178,7 +178,7 @@ class PathaoStatusArmingTest extends TestCase
         $this->assertStringContainsString('not switched on', CourierEvent::query()->where('order_id', $order->id)->where('event_type', 'status_recorded')->value('summary'));
     }
 
-    public function test_after_arming_delivered_marks_delivered_and_the_cash_the_same_way_as_steadfast(): void
+    public function test_after_arming_delivered_marks_delivered_the_same_way_as_steadfast_and_records_no_cash(): void
     {
         $order = $this->parcel('pending');
         $this->pathaoSays('Delivered');
@@ -193,7 +193,7 @@ class PathaoStatusArmingTest extends TestCase
 
         $order->refresh();
         $this->assertSame('delivered', $order->status);
-        $this->assertSame(1580, $order->cod_collected_amount);
+        $this->assertNull($order->cod_collected_amount, 'no courier status records cash');
         $this->assertNotNull($order->courier_final_at);
         $this->assertSame(1, $this->sent('order_delivered'), 'fresh news: the existing delivered email, once');
         $this->assertStringContainsString('couriers:sync', CourierEvent::query()->where('order_id', $order->id)->where('event_type', 'order_status')->value('summary'));
@@ -239,7 +239,7 @@ class PathaoStatusArmingTest extends TestCase
         $this->assertSame('delivered', $order->status);
         $this->assertSame('Delivered', $order->courier_status);
         $this->assertSame(1, $this->sent('order_delivered'));
-        $this->assertSame(1, CourierEvent::query()->where('order_id', $order->id)->where('event_type', 'cod_collected')->count());
+        $this->assertSame(0, CourierEvent::query()->where('order_id', $order->id)->where('event_type', 'cod_collected')->count());
         $this->assertLessThanOrEqual($afterDelivered + 1, CourierEvent::query()->where('order_id', $order->id)->count(), 'at most one note that a late report was ignored');
     }
 
@@ -269,7 +269,7 @@ class PathaoStatusArmingTest extends TestCase
         $this->assertCount(3, $rows);
         $this->assertSame('delivered', $rows[0]['new_status']);
         $this->assertSame('shipped', $rows[0]['status']);
-        $this->assertTrue($rows[0]['cash']);
+        $this->assertFalse($rows[0]['cash'], 'no cash is ever recorded');
         $this->assertSame('no (old news)', $rows[0]['email']);
         $this->assertStringContainsString('no SMS', $rows[0]['sms']);
         $this->assertFalse($rows[0]['armed']);
@@ -302,7 +302,7 @@ class PathaoStatusArmingTest extends TestCase
         foreach ($orders as $order) {
             $order->refresh();
             $this->assertSame('delivered', $order->status);
-            $this->assertSame(1580, $order->cod_collected_amount);
+            $this->assertNull($order->cod_collected_amount, 'no courier status records cash');
             $this->assertNotNull($order->courier_final_at);
             $this->assertSame('catch_up', $order->review_request_status, 'no review request out of the blue');
             $this->assertStringContainsString('couriers:preview-effects', CourierEvent::query()->where('order_id', $order->id)->where('event_type', 'order_status')->value('summary'));

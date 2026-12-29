@@ -32,8 +32,8 @@ use Illuminate\Support\Facades\DB;
  *  - Customers hear about a change (the existing shipped and delivered emails, once each) only when the news is fresh: a status the shop has
  *    known for more than 24 hours that only now changes an order (a catch-up) sends no email, and starts no review request, unless the
  *    owner asked for it (couriers:preview-effects --apply --notify). The shop sends no SMS at all.
- *  - Cash collected is recorded only when a status check (polling), not a webhook alone, confirms a final status that the map
- *    says collected the cash. A webhook that says delivered leaves the order waiting for that confirmation.
+ *  - No courier status records cash collected, a COD amount or a courier charge (December 2026), whatever its row says. A final status
+ *    told by a webhook is still confirmed by a status check before the parcel counts as final.
  */
 final class CourierStatusApplier
 {
@@ -186,9 +186,8 @@ final class CourierStatusApplier
             in_array($order->status, $move['from'], true) ? $to = $move['to'] : $blocked = true;
         }
 
-        $statusAfter = $to ?? $order->status;
-        $cash = $map->is_final && $map->marks_cod_collected && $order->payment_status === 'cod' && $order->cod_collected_at === null
-            && ! in_array($statusAfter, ['cancelled', 'returned'], true);
+        // No courier status records cash collected (December 2026): whatever a row says, the cash is never part of the plan.
+        $cash = false;
 
         return [
             'to' => $to,
@@ -304,21 +303,9 @@ final class CourierStatusApplier
 
     private static function finalise(Order $order, string $courier, CourierStatusMap $map, string $source): void
     {
-        $fill = ['courier_final_at' => now()];
-
-        // An order a person cancelled or marked returned keeps its money as it is, whatever the courier says afterwards.
-        $closed = in_array($order->status, ['cancelled', 'returned'], true);
-
-        if ($map->marks_cod_collected && $closed) {
-            self::event($order, $courier, $source, 'status_ignored', $order->courier_status, 'The order is '.$order->status.', so no cash was recorded as collected.');
-        } elseif ($map->marks_cod_collected && $order->payment_status === 'cod' && $order->cod_collected_at === null) {
-            $amount = (int) ($order->cod_amount_sent ?? $order->total);
-            $fill += ['cod_collected_at' => now(), 'cod_collected_amount' => $amount];
-
-            self::event($order, $courier, $source, 'cod_collected', $order->courier_status, 'Cash collected, ৳'.number_format($amount).', recorded: '.CourierSettingNames::label($courier).' confirmed delivery.');
-        }
-
-        $order->forceFill($fill)->saveQuietly();
+        // Final means only that nothing more changes the parcel. No cash, COD amount or courier charge is ever recorded here, whatever the
+        // status row says: money is recorded by a person, never by a courier status.
+        $order->forceFill(['courier_final_at' => now()])->saveQuietly();
     }
 
     /** "Steadfast webhook", "couriers:sync" or "Sync now": where a report came from, for the order's history. */

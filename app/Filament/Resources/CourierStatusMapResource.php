@@ -57,7 +57,10 @@ class CourierStatusMapResource extends Resource
                 ->helperText('Checking stops after a final status. Mark only the courier\'s own confirmed endings, never a rider\'s word that is still waiting for approval.'),
             Forms\Components\Toggle::make('marks_cod_collected')
                 ->label('The cash on delivery was collected')
-                ->helperText('Recorded on the order, with the date, when a status check (not a webhook alone) confirms this final status.'),
+                // Kept for the record only: no courier status records cash collected (December 2026), so this cannot be switched on.
+                ->disabled()
+                ->dehydrated(false)
+                ->helperText('Off for every status: a courier status never records cash, a COD amount or a courier charge. Record money yourself.'),
             Forms\Components\Toggle::make('armed')
                 ->label('Acts on orders')
                 ->default(true)

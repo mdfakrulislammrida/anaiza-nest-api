@@ -305,9 +305,9 @@ class CourierAdminTest extends TestCase
             $this->assertTrue($map->has($status), $status);
         }
 
-        // Only these three end a parcel, and only delivered collects the cash.
+        // Only these three end a parcel, and none records cash (no courier status does).
         $this->assertEqualsCanonicalizing(['delivered', 'partial_delivered', 'cancelled'], $map->where('is_final', true)->keys()->all());
-        $this->assertSame(['delivered'], $map->where('marks_cod_collected', true)->keys()->all());
+        $this->assertSame([], $map->where('marks_cod_collected', true)->keys()->all());
 
         // A rider's word never does anything.
         foreach ($map->filter(fn ($row) => str_ends_with($row->courier_status, '_approval_pending')) as $row) {

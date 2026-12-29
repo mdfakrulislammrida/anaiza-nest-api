@@ -36,7 +36,8 @@ final class PathaoStatusPreset
             $row('In_Transit', 'In transit', 'shipped', 30),
             $row('Received_at_Last_Mile_HUB', 'In transit', 'shipped', 30),
             $row('Assigned_for_Delivery', 'Out for delivery', 'none', 45),
-            $row('Delivered', 'Delivered', 'delivered', 100, true, true),
+            // Final, and records no cash: no courier status records cash collected (December 2026).
+            $row('Delivered', 'Delivered', 'delivered', 100, true),
             // Seen often but left "Unknown" until December 2026. None of them records cash or a courier charge, and none is final, so a later report
             // still counts. Return and paid_return mean the parcel is coming back (paid_return: the customer paid the delivery charge); neither means it
             // is in the shop's hands, which is what "Received back" on the order is for. A hold or a pickup problem has no rank: it can come at any

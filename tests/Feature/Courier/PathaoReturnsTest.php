@@ -123,6 +123,30 @@ class PathaoReturnsTest extends TestCase
         $migration->up();
     }
 
+    public function test_no_courier_status_ever_records_cash_even_if_its_row_says_so(): void
+    {
+        // A row ticked by hand in the database before this release, Steadfast or Pathao: the order is delivered and final, and no cash is recorded.
+        CourierStatusMap::query()->whereIn('status_key', ['delivered'])->update(['marks_cod_collected' => true]);
+        $order = $this->parcel();
+
+        CourierStatusApplier::apply($order, 'pathao', 'Delivered', 'poll');
+
+        $order->refresh();
+        $this->assertSame('delivered', $order->status);
+        $this->assertNotNull($order->courier_final_at);
+        $this->assertNull($order->cod_collected_at);
+        $this->assertNull($order->cod_collected_amount);
+        $this->assertSame(0, CourierEvent::query()->where('event_type', 'cod_collected')->count());
+        $this->assertFalse(CourierStatusApplier::plan($order, CourierStatusMap::lookup('steadfast', 'delivered'))['cash']);
+
+        // The migration turns the column off on every row, and the presets never turn it on.
+        $migration = require database_path('migrations/2026_12_30_100000_add_courier_returns_and_holds.php');
+        $migration->down();
+        $migration->up();
+        $this->assertSame(0, CourierStatusMap::query()->where('marks_cod_collected', true)->count());
+        $this->assertSame([], array_filter(array_column(PathaoStatusPreset::rows(), 'cod')));
+    }
+
     // ---- the status rows
 
     public function test_the_eight_statuses_get_their_meaning_and_none_records_cash_or_is_final(): void

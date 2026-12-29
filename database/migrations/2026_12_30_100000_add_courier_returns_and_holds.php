@@ -19,6 +19,9 @@ return new class extends Migration
      *    pickup_problem (pickup cancelled or failed) or partial (partly delivered).
      *  - order_items.received_back_qty / damaged_qty: what came back for each line, and how much of it was damaged (not put back into stock).
      *
+     * Every courier status row stops recording cash collected (courier_status_maps.marks_cod_collected = false): no courier status records cash,
+     * a COD amount or a courier charge any more.
+     *
      * Then the Pathao statuses seen often but still "Unknown" are given their meaning (rows someone has edited are left as they are), and the open
      * Pathao parcels that already hold one of them get orders.courier_effect_status = "held:<status>": the status check leaves them alone, and the owner
      * applies them with couriers:preview-effects --only=... --apply when ready. Nothing else on an order is written. Rolling back clears those marks.
@@ -37,6 +40,10 @@ return new class extends Migration
             $table->unsignedInteger('received_back_qty')->nullable();
             $table->unsignedInteger('damaged_qty')->nullable();
         });
+
+        // No courier status records cash collected any more (Steadfast and Pathao "Delivered" did). The code ignores the column whatever it says;
+        // this keeps Settings > Courier statuses honest. Not undone by rolling back: tick it again by hand only if the old code is back.
+        DB::table('courier_status_maps')->where('marks_cod_collected', true)->update(['marks_cod_collected' => false]);
 
         PathaoStatusPreset::seed();
 
