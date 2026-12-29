@@ -16,9 +16,11 @@ use App\Support\Email\TemplateDefinitions;
 final class CourierEffectPreview
 {
     /**
+     * @param  list<string>  $recheck  status keys (couriers:preview-effects --only) worked out again under today's mapping even if they were
+     *                                 worked out before: a status stored while it meant "nothing" was marked worked out then.
      * @return list<array{order: Order, number: string, courier: string, consignment: string, courier_status: string, status: string, new_status: string, cash: bool, email: string, sms: string, armed: bool, flag: bool}>
      */
-    public static function rows(bool $notify = false): array
+    public static function rows(bool $notify = false, array $recheck = []): array
     {
         if (! CourierSetting::current()->status_sync_enabled) {
             return [];
@@ -30,7 +32,7 @@ final class CourierEffectPreview
             ->whereNotNull('courier')->whereNotNull('courier_booked_at')->whereNotNull('courier_status')
             ->whereNull('courier_final_at')->whereNull('courier_returned_at')->where('status', '!=', 'preorder')
             ->orderBy('id')
-            ->chunkById(200, function ($orders) use (&$rows, $notify): void {
+            ->chunkById(200, function ($orders) use (&$rows, $notify, $recheck): void {
                 foreach ($orders as $order) {
                     $map = CourierStatusMap::lookup((string) $order->courier, $order->courier_status);
 
@@ -41,7 +43,9 @@ final class CourierEffectPreview
                     $plan = CourierStatusApplier::plan($order, $map);
 
                     // Worked out already while armed: the sync will not move the order again, only the cash can still be waiting.
-                    if ($order->courier_effect_status === CourierStatusMap::normalise((string) $order->courier_status)) {
+                    $key = CourierStatusMap::normalise((string) $order->courier_status);
+
+                    if ($order->courier_effect_status === $key && ! in_array($key, $recheck, true)) {
                         $plan['to'] = null;
                         $plan['flag'] = false;
                     }

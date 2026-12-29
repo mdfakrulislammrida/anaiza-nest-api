@@ -14,6 +14,7 @@ use App\Models\CourierStatusMap;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Support\Courier\CourierEffectPreview;
 use App\Support\Courier\CourierStatusApplier;
 use App\Support\Courier\PathaoStatusPreset;
 use App\Support\Courier\ReturnReceipt;
@@ -542,5 +543,123 @@ class PathaoReturnsTest extends TestCase
         $this->afterResponse();
         Mail::assertNotSent(TransactionalMail::class);
         $this->assertSame(10, $this->mug->fresh()->stock_quantity);
+    }
+
+    /**
+     * The live site after the first deploy (30 December 2026): Return and paid_return had been stored while they still meant "nothing", so every
+     * parcel holding them was already marked worked out (courier_effect_status = the status) and the migration held none of them. The dry run
+     * listed nothing. The counts here are the live ones.
+     *
+     * @return array<string, list<Order>>
+     */
+    private function liveState(): array
+    {
+        $groups = [
+            'Return' => ['cancelled' => 1, 'delivered' => 2, 'returned' => 22, 'shipped' => 9],
+            'paid_return' => ['returned' => 11, 'shipped' => 11],
+        ];
+        $orders = [];
+
+        foreach ($groups as $status => $byOrderStatus) {
+            foreach ($byOrderStatus as $orderStatus => $count) {
+                foreach (range(1, $count) as $n) {
+                    $order = $this->parcel('shipped', $status);
+                    // Set as the live rows are: the order status by hand long ago (no returned_at), the status stored days ago, worked out.
+                    $order->forceFill([
+                        'status' => $orderStatus,
+                        'courier_effect_status' => CourierStatusMap::normalise($status),
+                        'courier_status_text' => 'Coming back to you',
+                        'courier_status_rank' => $status === 'Return' ? 95 : 96,
+                        'courier_booked_at' => now()->subDays(10),
+                        'delivered_at' => $orderStatus === 'delivered' ? now()->subDays(5) : null,
+                    ])->saveQuietly();
+                    $orders["{$orderStatus}/{$status}"][] = $order->fresh();
+                }
+            }
+        }
+
+        return $orders;
+    }
+
+    public function test_the_live_state_after_the_first_deploy_is_listed_by_the_dry_run_and_applied_exactly(): void
+    {
+        $orders = $this->liveState();
+        $shipped = array_merge($orders['shipped/Return'], $orders['shipped/paid_return']);
+        $delivered = $orders['delivered/Return'];
+        $leftAlone = array_merge($orders['returned/Return'], $orders['returned/paid_return'], $orders['cancelled/Return']);
+        $this->assertCount(20, $shipped);
+        $this->assertCount(33 + 1, $leftAlone);
+
+        // The status check and the webhook repeat the same news: nothing changes by itself.
+        $this->assertSame('unchanged', $this->says($shipped[0], 'Return'));
+        $this->assertSame('unchanged', CourierStatusApplier::apply($orders['shipped/paid_return'][0], 'pathao', 'paid_return', 'webhook'));
+        $this->assertSame('unchanged', $this->says($delivered[0], 'Return'));
+        $this->assertSame('shipped', $shipped[0]->fresh()->status);
+        $this->assertNull($delivered[0]->fresh()->courier_returned_at);
+
+        $snapshot = fn (array $list): array => array_map(fn (Order $order): array => $order->fresh()->getAttributes(), $list);
+        $everything = $snapshot(Order::query()->orderBy('id')->get()->all());
+        $alone = $snapshot($leftAlone);
+
+        // The dry run: the 20 Shipped become Returned, the 2 Delivered are only flagged, nothing else; and nothing is written.
+        $this->artisan('couriers:preview-effects', ['--only' => 'Return,paid_return'])
+            ->expectsOutputToContain('22 order(s) would change.')
+            ->expectsOutputToContain('Nothing was changed')
+            ->assertSuccessful();
+        $this->assertSame($everything, $snapshot(Order::query()->orderBy('id')->get()->all()), 'the dry run writes nothing');
+
+        $rows = collect(CourierEffectPreview::rows(false, ['return', 'paid_return']))->keyBy(fn (array $row): int => $row['order']->id);
+        $this->assertCount(22, $rows);
+        foreach ($shipped as $order) {
+            $this->assertSame('returned', $rows[$order->id]['new_status'], "#{$order->id}");
+            $this->assertFalse($rows[$order->id]['cash']);
+        }
+        foreach ($delivered as $order) {
+            $this->assertSame('unchanged (flagged returned)', $rows[$order->id]['new_status']);
+        }
+        foreach ($leftAlone as $order) {
+            $this->assertFalse($rows->has($order->id), "#{$order->id} is not listed");
+        }
+        // Without --only the old rule stands: nothing that was worked out is listed again.
+        $this->assertSame([], CourierEffectPreview::rows());
+
+        $this->artisan('couriers:preview-effects', ['--only' => 'Return,paid_return', '--apply' => true])
+            ->expectsConfirmation('Change these 22 order(s) now?', 'yes')
+            ->expectsOutputToContain('22 order(s) changed.')
+            ->assertSuccessful();
+        $this->afterResponse();
+
+        foreach ($shipped as $order) {
+            $order->refresh();
+            $this->assertSame('returned', $order->status, "#{$order->id}");
+            $this->assertNotNull($order->returned_at);
+            $this->assertNotNull($order->courier_returned_at);
+            $this->assertTrue($order->awaitingReturnReceipt());
+            $this->assertNull($order->cod_collected_at);
+        }
+        $this->assertStringContainsString('moved the order from Shipped to Returned (courier status "paid_return")', implode("\n", $this->history($orders['shipped/paid_return'][0])));
+
+        foreach ($delivered as $order) {
+            $order->refresh();
+            $this->assertSame('delivered', $order->status, 'never moved back from Delivered');
+            $this->assertNotNull($order->courier_returned_at, 'only flagged');
+            $this->assertNull($order->returned_at);
+            $this->assertStringContainsString('flagged the order "Returned or cancelled by the courier" (courier status "Return"). The order is Delivered, so it was left as it is.', implode("\n", $this->history($order)));
+        }
+
+        $this->assertSame($alone, $snapshot($leftAlone), 'the 33 already Returned and the 1 Cancelled are exactly as they were');
+
+        // No customer email, no owner email per order for this catch-up, no stock, no cash.
+        Mail::assertNotSent(TransactionalMail::class);
+        Mail::assertNotSent(ShopAlertMail::class);
+        $this->assertSame(10, $this->mug->fresh()->stock_quantity);
+        $this->assertSame(0, CourierEvent::query()->where('event_type', 'cod_collected')->count());
+
+        // Done once: a second dry run finds nothing, and the status check still changes nothing.
+        $this->artisan('couriers:preview-effects', ['--only' => 'Return,paid_return'])
+            ->expectsOutputToContain('No order would change')
+            ->assertSuccessful();
+        $this->assertSame('unchanged', $this->says($shipped[1]->fresh(), 'Return'));
+        $this->assertSame('returned', $shipped[1]->fresh()->status);
     }
 }

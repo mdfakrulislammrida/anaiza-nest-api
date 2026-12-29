@@ -101,7 +101,10 @@ final class CourierStatusApplier
                 // the same news: only the owner's own couriers:preview-effects --apply does that (forceArmed). A new status is acted on as usual.
                 $held = ! $forceArmed && $row->courier_effect_status === self::HELD_PREFIX.$key;
 
-                if ($automatic && $live && ! $held && $row->courier_effect_status !== $key) {
+                // The owner's own --apply (forceArmed) works the status out again under today's mapping even if it was worked out before: a status
+                // stored while it meant "nothing" (Pathao Return before December 2026) was marked worked out then, and only the owner may act on it
+                // now. The status check itself never does: a repeat of the same news changes nothing.
+                if ($automatic && $live && ! $held && ($forceArmed || $row->courier_effect_status !== $key)) {
                     $changed = self::effects($row, $courier, $act, $source, $raw, self::oldNews($row, $raw) && ! $notifyOld, quiet: true);
                     $row->forceFill(['courier_effect_status' => $key])->saveQuietly();
                 }
@@ -192,7 +195,9 @@ final class CourierStatusApplier
         return [
             'to' => $to,
             'blocked' => $blocked,
-            'flag' => in_array($map->effect, ['returned', 'return'], true) && $order->courier_returned_at === null,
+            // A parcel coming back flags an open or Delivered order; one already Returned or Cancelled by a person is left exactly as it is.
+            'flag' => in_array($map->effect, ['returned', 'return'], true) && $order->courier_returned_at === null
+                && ! ($map->effect === 'return' && in_array($order->status, ['returned', 'cancelled'], true)),
             'cash' => $cash,
             // On hold, pickup cancelled or failed, partly delivered: a note on the order, nothing else. Any other status clears it.
             'courier_flag' => CourierStatusMap::FLAGS[$map->effect] ?? null,
@@ -280,6 +285,11 @@ final class CourierStatusApplier
         if ($plan['flag']) {
             $order->forceFill(['courier_returned_at' => now()])->saveQuietly();
             $changed = true;
+
+            // The order itself did not move (it is Delivered, say): the flag is the change, and it is written down.
+            if ($plan['to'] === null) {
+                self::event($order, $courier, $source, 'courier_flag', $raw, $by.' flagged the order "Returned or cancelled by the courier" (courier status "'.$raw.'"). The order is '.$nice($order->status).', so it was left as it is.');
+            }
         }
 
         // On hold, pickup cancelled or failed, partly delivered: put on the order (the Orders list and Needs attention show it), or taken off
@@ -294,7 +304,8 @@ final class CourierStatusApplier
                 : $by.' cleared the flag "'.(Order::COURIER_FLAGS[$was] ?? $was).'" (courier status "'.$raw.'").');
         }
 
-        if (in_array($map->effect, ['returned', 'partial', 'return'], true)) {
+        // The owner is told about fresh news; a catch-up of old news (the owner's own --apply over parcels held for days) sends no email per order.
+        if (in_array($map->effect, ['returned', 'partial', 'return'], true) && ! $mute) {
             CourierAlerts::parcelProblem($order, $courier, $map);
         }
 
