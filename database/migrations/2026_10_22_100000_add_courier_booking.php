@@ -127,7 +127,8 @@ return new class extends Migration
             $row('partial_delivered_approval_pending', 'Rider says partly delivered (not confirmed)', 'none', false, false, 50),
             $row('cancelled_approval_pending', 'Rider says cancelled (not confirmed)', 'none', false, false, 50),
             $row('unknown_approval_pending', 'Waiting for the courier to confirm', 'none', false, false, 50),
-            $row('delivered', 'Delivered', 'delivered', true, true, 100),
+            // Records no cash (December 2026: no courier status records cash collected; the 2026_12_30 migration turns it off where it was on).
+            $row('delivered', 'Delivered', 'delivered', true, false, 100),
             $row('partial_delivered', 'Partly delivered', 'partial', true, false, 100),
             $row('cancelled', 'Cancelled by the courier', 'returned', true, false, 100),
             $row('unknown', 'Unknown', 'none', false, false, null),

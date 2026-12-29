@@ -25,6 +25,22 @@ final class NeedsAttention
             $alerts[] = self::line(Show::plural($waiting, 'payment').' waiting to be verified', 'bad', url: OrderResource::getUrl('index', ['tableFilters' => ['payment_status' => ['value' => WalletPayments::AWAITING]]]));
         }
 
+        // Parcels a courier is bringing back, until someone presses "Received back" (only then does their stock go back).
+        $notReceived = Order::query()->awaitingReturnReceipt()->count();
+
+        if ($notReceived > 0) {
+            $alerts[] = self::line(Show::plural($notReceived, 'returned order').' not yet received back', 'bad', url: self::orders('not_received'));
+        }
+
+        // What a courier asks someone to look at, without changing the order.
+        foreach (['on_hold' => ['order', 'on hold'], 'pickup_problem' => ['order', 'with the pickup cancelled or failed'], 'partial' => ['order', 'partly delivered']] as $flag => [$noun, $what]) {
+            $count = Order::query()->courierFlagged($flag)->count();
+
+            if ($count > 0) {
+                $alerts[] = self::line(Show::plural($count, $noun).' '.$what, 'warn', url: self::orders($flag));
+            }
+        }
+
         foreach (array_slice(array_filter(DeliveryFigures::returnAreas(DashboardRange::last(DeliveryFigures::AREA_DAYS)), fn (array $area): bool => $area['rate'] >= self::RETURN_RATE), 0, 2) as $area) {
             $alerts[] = self::line('Return rate '.Show::percent($area['rate']).' in '.$area['area'], 'warn', tab: 'delivery');
         }
@@ -47,6 +63,12 @@ final class NeedsAttention
         }
 
         return $alerts;
+    }
+
+    /** The Orders list, filtered to one "Needs a look" choice. */
+    private static function orders(string $attention): string
+    {
+        return OrderResource::getUrl('index', ['tableFilters' => ['attention' => ['value' => $attention]]]);
     }
 
     /** @return array{text: string, tone: string, tab: ?string, url: ?string} */

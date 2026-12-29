@@ -57,7 +57,10 @@ class CourierStatusMapResource extends Resource
                 ->helperText('Checking stops after a final status. Mark only the courier\'s own confirmed endings, never a rider\'s word that is still waiting for approval.'),
             Forms\Components\Toggle::make('marks_cod_collected')
                 ->label('The cash on delivery was collected')
-                ->helperText('Recorded on the order, with the date, when a status check (not a webhook alone) confirms this final status.'),
+                // Kept for the record only: no courier status records cash collected (December 2026), so this cannot be switched on.
+                ->disabled()
+                ->dehydrated(false)
+                ->helperText('Off for every status: a courier status never records cash, a COD amount or a courier charge. Record money yourself.'),
             Forms\Components\Toggle::make('armed')
                 ->label('Acts on orders')
                 ->default(true)
@@ -80,8 +83,8 @@ class CourierStatusMapResource extends Resource
                 Tables\Columns\TextColumn::make('stage')->label('Means')->wrap(),
                 Tables\Columns\TextColumn::make('effect')->formatStateUsing(fn (string $state): string => CourierStatusMap::EFFECTS[$state] ?? $state)->badge()->color(fn (string $state): string => match ($state) {
                     'delivered' => 'success',
-                    'returned' => 'danger',
-                    'partial' => 'warning',
+                    'returned', 'return' => 'danger',
+                    'partial', 'hold', 'pickup_problem' => 'warning',
                     default => 'gray',
                 }),
                 Tables\Columns\IconColumn::make('is_final')->label('Final')->boolean(),
@@ -99,7 +102,7 @@ class CourierStatusMapResource extends Resource
             ->emptyStateHeading('No statuses yet')
             ->emptyStateDescription('Statuses appear here as the couriers report them.'), fn ($record): array => [
                 ['left' => [MobileCards::text(CourierSetting::COURIERS[$record->courier] ?? $record->courier, ['strong' => true]), MobileCards::text($record->courier_status, ['muted' => true, 'wrap' => true])], 'right' => [MobileCards::badge(CourierStatusMap::EFFECTS[$record->effect] ?? $record->effect, match ($record->effect) {
-                    'delivered' => 'success', 'returned' => 'danger', 'partial' => 'warning', default => 'gray'
+                    'delivered' => 'success', 'returned', 'return' => 'danger', 'partial', 'hold', 'pickup_problem' => 'warning', default => 'gray'
                 })]],
                 ['left' => [MobileCards::text($record->stage, ['wrap' => true])]],
                 ['left' => array_values(array_filter([$record->is_final ? MobileCards::badge('Final', 'gray') : null, $record->marks_cod_collected ? MobileCards::badge('Cash collected', 'gray') : null, MobileCards::badge($record->armed ? 'Acts on orders' : 'Not armed', $record->armed ? 'success' : 'warning')])), 'right' => [MobileCards::text('Seen '.$record->seen_count, ['muted' => true])]],

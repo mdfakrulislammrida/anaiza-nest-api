@@ -140,7 +140,7 @@ class CourierStatusRulesTest extends TestCase
         $this->assertNull($order->cod_collected_at, 'a cancelled order keeps its money as it is');
         $this->assertSame(0, $this->sent('order_delivered'));
         $this->assertStringContainsString('left as it is', implode(' ', $this->history($order, 'status_ignored')));
-        $this->assertStringContainsString('no cash was recorded', implode(' ', $this->history($order, 'status_ignored')));
+        $this->assertSame(0, CourierEvent::query()->where('order_id', $order->id)->where('event_type', 'cod_collected')->count(), 'no cash recorded');
     }
 
     public function test_an_order_already_delivered_or_returned_by_a_person_is_left_alone_by_in_transit(): void
@@ -194,7 +194,7 @@ class CourierStatusRulesTest extends TestCase
     {
         $order = $this->booked($this->codOrder(['status' => 'shipped']));
 
-        // No webhook ever arrived. The first check delivers the order, the next one confirms it and records the cash.
+        // No webhook ever arrived. The first check delivers the order, the next one confirms it (and records no cash).
         $this->says('delivered');
         CourierSync::run();
         $this->afterResponse();
@@ -205,7 +205,7 @@ class CourierStatusRulesTest extends TestCase
         $this->afterResponse();
 
         $order->refresh();
-        $this->assertNotNull($order->cod_collected_at);
+        $this->assertNull($order->cod_collected_at);
         $this->assertNotNull($order->courier_final_at);
         $this->assertSame(1, $this->sent('order_delivered'));
     }

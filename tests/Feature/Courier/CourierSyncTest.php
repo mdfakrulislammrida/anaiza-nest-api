@@ -65,7 +65,7 @@ class CourierSyncTest extends TestCase
         $this->assertSame(0, $this->sent('order_delivered'));
     }
 
-    public function test_delivered_delivers_the_order_once_records_the_cash_and_stops_the_checking(): void
+    public function test_delivered_delivers_the_order_once_records_no_cash_and_stops_the_checking(): void
     {
         $order = $this->booked($this->codOrder(['status' => 'shipped']));
         $this->says('delivered');
@@ -77,14 +77,14 @@ class CourierSyncTest extends TestCase
         $this->assertSame(1, $summary['changed']);
         $this->assertSame('delivered', $order->status);
         $this->assertNotNull($order->delivered_at, 'the review-request timer starts');
-        $this->assertSame(1580, $order->cod_collected_amount);
-        $this->assertNotNull($order->cod_collected_at);
+        $this->assertNull($order->cod_collected_amount, 'no courier status records cash');
+        $this->assertNull($order->cod_collected_at);
         $this->assertNotNull($order->courier_final_at);
         $this->assertSame('Delivered', $order->courier_status_text);
         $this->assertSame(1, $this->sent('order_delivered'));
-        $this->assertSame(1, CourierEvent::query()->where('order_id', $order->id)->where('event_type', 'cod_collected')->count());
+        $this->assertSame(0, CourierEvent::query()->where('order_id', $order->id)->where('event_type', 'cod_collected')->count());
 
-        // Final is final: not checked again, so no second email and no second cash record.
+        // Final is final: not checked again, so no second email.
         $this->says('delivered');
         $this->assertSame(0, CourierSync::run()['checked']);
         $this->afterResponse();
@@ -358,7 +358,7 @@ class CourierSyncTest extends TestCase
 
         $order->refresh();
         $this->assertSame('delivered', $order->status);
-        $this->assertSame(1580, $order->cod_collected_amount);
+        $this->assertNull($order->cod_collected_amount, 'no courier status records cash');
         $this->assertNotNull($order->courier_final_at);
         $this->assertSame(1, $this->sent('order_delivered'));
     }

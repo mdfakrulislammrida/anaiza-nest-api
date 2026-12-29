@@ -7,10 +7,10 @@ use App\Filament\Resources\OrderResource\Pages;
 use App\Filament\Resources\OrderResource\RelationManagers;
 use App\Filament\Support\ConversionActions;
 use App\Filament\Support\CourierActions;
+use App\Filament\Support\GiftCardActions;
 use App\Filament\Support\MobileCards;
 use App\Filament\Support\PaymentActions;
 use App\Filament\Support\PlacedFilter;
-use App\Filament\Support\GiftCardActions;
 use App\Filament\Support\PreorderActions;
 use App\Models\BlockedContact;
 use App\Models\CourierSetting;
@@ -53,7 +53,7 @@ class OrderResource extends Resource
         'shipped' => 'Shipped',
         'delivered' => 'Delivered',
         'cancelled' => 'Cancelled',
-        // Only on orders brought over from the old site (a person can also set it by hand).
+        // Set by a person, or by a courier reporting the parcel is coming back (Pathao Return, paid_return). Its stock waits for "Received back".
         'returned' => 'Returned',
     ];
 
@@ -66,6 +66,20 @@ class OrderResource extends Resource
     ];
 
     public const PAYMENT_STATUSES = WalletPayments::STATUSES;
+
+    /** The status as the lists show it: a return waiting for "Received back" says so, and so does one received back. */
+    public static function statusLabel(Order $order): string
+    {
+        if ($order->awaitingReturnReceipt()) {
+            return 'Returned – not yet received';
+        }
+
+        if ($order->status === 'returned' && $order->return_received_at !== null) {
+            return 'Returned – received back';
+        }
+
+        return self::STATUSES[$order->status] ?? $order->status;
+    }
 
     public static function getNavigationBadge(): ?string
     {
@@ -286,7 +300,7 @@ class OrderResource extends Resource
 
         return [
             ['left' => [MobileCards::text('#'.$order->number(), ['strong' => true]), MobileCards::text(Dhaka::format($order->created_at), ['muted' => true])],
-                'right' => [MobileCards::badge(self::STATUSES[$order->status] ?? $order->status, $statusColor)]],
+                'right' => [MobileCards::badge(self::statusLabel($order), $statusColor)]],
             ['left' => [MobileCards::text($recipient['name'] ?: '—', ['wrap' => true]), MobileCards::text($recipient['phone'], ['muted' => true])]],
             ['left' => [MobileCards::badge(self::PAYMENT_STATUSES[$order->payment_status] ?? (string) $order->payment_status, $paymentColor), MobileCards::text($courier, ['muted' => true, 'wrap' => true])],
                 'right' => [MobileCards::text(MobileCards::taka($order->total), ['strong' => true])]],
@@ -308,6 +322,8 @@ class OrderResource extends Resource
             'Delivered' => $order->delivered_at,
             'Cash collected' => $order->cod_collected_at,
             'Returned or cancelled by the courier' => $order->courier_returned_at,
+            'Returned' => $order->returned_at,
+            'Received back' => $order->return_received_at,
         ];
 
         return collect($times)->filter()->map(fn ($time): string => Dhaka::format($time))->all();
@@ -349,7 +365,9 @@ class OrderResource extends Resource
                     ->sortable(),
                 Tables\Columns\TextColumn::make('status')
                     ->badge()
-                    ->formatStateUsing(fn (string $state): string => self::STATUSES[$state] ?? $state)
+                    ->formatStateUsing(fn (string $state, Order $record): string => self::statusLabel($record))
+                    // What a courier asks someone to look at (on hold, pickup cancelled or failed, partly delivered), under the status.
+                    ->description(fn (Order $record): ?string => Order::COURIER_FLAGS[$record->courier_flag] ?? null)
                     ->color(fn (string $state): string => match ($state) {
                         'preorder' => 'preorder',
                         'pending' => 'gray',
@@ -480,6 +498,15 @@ class OrderResource extends Resource
                         'failed' => $query->whereNull('courier_booked_at')->whereNotNull('courier_last_error'),
                         default => $query,
                     }),
+                // The Needs attention lines open the list with one of these.
+                Tables\Filters\SelectFilter::make('attention')
+                    ->label('Needs a look')
+                    ->options(['not_received' => 'Returned – not yet received'] + Order::COURIER_FLAGS)
+                    ->query(fn ($query, array $data) => match ($data['value'] ?? null) {
+                        'not_received' => $query->awaitingReturnReceipt(),
+                        'on_hold', 'pickup_problem', 'partial' => $query->courierFlagged($data['value']),
+                        default => $query,
+                    }),
                 Tables\Filters\SelectFilter::make('payment_method')
                     ->label('Payment Method')
                     ->options(self::PAYMENT_METHODS),
@@ -580,7 +607,12 @@ class OrderResource extends Resource
         $html .= '</dl>';
 
         if ($order->courier_returned_at) {
-            $html .= '<p style="color:#b91c1c;font-weight:600;margin-top:8px">Returned or cancelled by the courier ('.e($when($order->courier_returned_at)).').</p><p>Stock and refunds are not changed automatically: that is your decision.</p>';
+            $html .= '<p style="color:#b91c1c;font-weight:600;margin-top:8px">Returned or cancelled by the courier ('.e($when($order->courier_returned_at)).').</p><p>Stock and refunds are not changed automatically: that is your decision.'
+                .($order->awaitingReturnReceipt() ? ' Press "Received back" when the parcel is in your hands; only then does its stock go back.' : '').'</p>';
+        }
+
+        if ($order->courier_flag !== null && isset(Order::COURIER_FLAGS[$order->courier_flag])) {
+            $html .= '<p style="color:#b45309;font-weight:600;margin-top:8px">'.e(Order::COURIER_FLAGS[$order->courier_flag]).' ('.e($when($order->courier_flag_at)).'). Nothing else was changed.</p>';
         }
 
         if ($order->courier_last_error) {

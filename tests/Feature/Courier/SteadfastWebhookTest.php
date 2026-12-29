@@ -256,13 +256,13 @@ class SteadfastWebhookTest extends TestCase
         $this->assertSame(0, CourierSync::run()['checked'], 'not before it is due');
         Order::query()->whereKey($order->id)->update(['courier_next_sync_at' => now()->subSecond()]);
 
-        // The status check confirms it: now the cash is recorded and the checking stops.
+        // The status check confirms it: the checking stops; no cash is recorded (no courier status records cash).
         $this->fakeHttp([self::STEADFAST.'/status_by_invoice/*' => Http::response(['status' => 200, 'delivery_status' => 'delivered'])]);
         $this->assertSame(1, CourierSync::run()['checked']);
 
         $order->refresh();
-        $this->assertNotNull($order->cod_collected_at);
-        $this->assertSame(1580, $order->cod_collected_amount);
+        $this->assertNull($order->cod_collected_at);
+        $this->assertNull($order->cod_collected_amount);
         $this->assertNotNull($order->courier_final_at);
         $this->assertSame(1, $this->delivered(), 'no second email');
     }

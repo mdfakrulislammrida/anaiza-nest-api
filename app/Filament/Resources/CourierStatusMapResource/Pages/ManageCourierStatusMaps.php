@@ -27,7 +27,7 @@ class ManageCourierStatusMaps extends ManageRecords
                 ->modalDescription(function (): string {
                     $count = count(CourierEffectPreview::rows());
 
-                    return 'Until now the Pathao statuses below only show what a parcel is doing. Once armed, the next status check moves orders forward (to Shipped, to Delivered with the cash recorded) as the table says. '
+                    return 'Until now the Pathao statuses below only show what a parcel is doing. Once armed, the next status check moves orders as the table says (to Shipped, to Delivered, to Returned). No cash is ever recorded. '
                         .($count > 0
                             ? "{$count} order(s) would change right away. See exactly which with: php artisan couriers:preview-effects. Orders whose status the shop has known for more than 24 hours are changed without emailing the customer."
                             : 'No order would change right away.');
